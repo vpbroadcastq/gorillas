@@ -5,6 +5,8 @@
 // Build: g++ -std=c++20 -O2 -Wall -Wextra -pedantic gorillas.cpp -o gorillas
 // Run:   ./gorillas
 
+#include <gorilla/terminal.h>
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
