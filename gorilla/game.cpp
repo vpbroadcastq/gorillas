@@ -245,7 +245,7 @@ int plot_shot(GameState& gs, const City& city, int shooter, double angle_deg, do
         if (p.x < 0 || p.x >= gs.w || p.y < 0 || p.y >= gs.h - 1) {
             draw_frame(gs, city, std::nullopt, "Miss (offscreen)");
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
-            //return 0;
+            return 0;
         }
 
         if (city.is_solid(p.x, p.y)) {
