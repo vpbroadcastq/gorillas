@@ -1,6 +1,8 @@
 #include "terminal.h"
+#include "utils.h"
 #include <algorithm>
 #include <chrono>
+#include <iterator>
 #include <thread>
 #include <iostream>
 #include <optional>
@@ -49,7 +51,9 @@ RawMode::~RawMode() {
 
 
 void write(std::string_view s) {    
-    std::cout << s;
+    Out out{std::ostream_iterator<char>(std::cout)};
+    out << s;
+    //std::cout << s;
     std::cout.flush();
 }
 

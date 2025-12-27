@@ -48,3 +48,4 @@ int prompt_int_or(std::string_view prompt, int def, int lo = 1, int hi = 99);
 
 
 } // namespace term
+
