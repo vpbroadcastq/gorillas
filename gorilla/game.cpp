@@ -3,6 +3,7 @@
 #include "terminal.h"
 #include <algorithm>
 #include <chrono>
+#include <iostream>
 #include <thread>
 
 // Generate a random int on [lo, hi]
@@ -136,7 +137,7 @@ void place_gorillas(GameState& gs, const City &city) {
 }
 
 // Draws the full screen
-void draw_frame(const GameState& gs, const City& city, const std::optional<Point>& banana, std::string_view msg) {
+void draw_frame(const GameState& gs, const City& city, std::optional<Point> banana, std::string_view msg, IOut& out) {
     // TODO:  Could this be done with a single allocation?  mdspan?
     std::vector<std::string> buf(gs.h, std::string(gs.w, ' '));
 
@@ -192,11 +193,12 @@ void draw_frame(const GameState& gs, const City& city, const std::optional<Point
     std::copy(ui.begin(), ui.end(), buf[gs.h - 1].begin());
 
     // TODO:  Can this be done in a single write?
-    term::clear_screen();
-    for (int y = 0; y < gs.h; ++y) {
-        term::write(buf[y]);  // TODO:  Indexing
-        term::write("\n");
+    for (const std::string& s : buf) {
+        out << s;
+        *out = '\n';
+        ++out;
     }
+    out << "\n";
 }
 
 bool rect_hit(Point p, Point tl, int w, int h) {
@@ -235,6 +237,7 @@ int plot_shot(GameState& gs, const City& city, int shooter, double angle_deg, do
     const double dt = 0.12;
     double t = 0.0;
 
+    Out out{std::ostreambuf_iterator<char>(std::cout)};
     for (int steps = 0; steps < 2000; ++steps) {
         t += dt;
         const double xf = x0 + vx0 * t + 0.5 * wind_ax * t * t;
@@ -243,13 +246,17 @@ int plot_shot(GameState& gs, const City& city, int shooter, double angle_deg, do
         Point p{(int)std::lround(xf), (int)std::lround(yf)};
 
         if (p.x < 0 || p.x >= gs.w || p.y < 0 || p.y >= gs.h - 1) {
-            draw_frame(gs, city, std::nullopt, "Miss (offscreen)");
+            term::clear_screen(out);
+            draw_frame(gs, city, std::nullopt, "Miss (offscreen)", out);
+            std::cout.flush();
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
             return 0;
         }
 
         if (city.is_solid(p.x, p.y)) {
-            draw_frame(gs, city, p, "Hit building");
+            term::clear_screen(out);
+            draw_frame(gs, city, p, "Hit building", out);
+            std::cout.flush();
             std::this_thread::sleep_for(std::chrono::milliseconds(150));
             return 0;
         }
@@ -261,7 +268,9 @@ int plot_shot(GameState& gs, const City& city, int shooter, double angle_deg, do
             return 2;
         }
 
-        draw_frame(gs, city, p, shooter == 1 ? "P1 throwing" : "P2 throwing");
+        term::clear_screen(out);
+        draw_frame(gs, city, p, shooter == 1 ? "P1 throwing" : "P2 throwing", out);
+        std::cout.flush();
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
 

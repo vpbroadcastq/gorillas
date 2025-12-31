@@ -3,6 +3,7 @@
 #include <string>
 #include <random>
 #include <optional>
+#include "utils.h"
 
 struct Point {
     int x = 0;
@@ -55,7 +56,7 @@ City make_city(GameState &gs);
 void place_gorillas(GameState& gs, const City &city);
 
 // Draws the full screen
-void draw_frame(const GameState& gs, const City& city, const std::optional<Point>& banana, std::string_view msg = {});
+void draw_frame(const GameState& gs, const City& city, std::optional<Point> banana, std::string_view msg, IOut& out);
 
 bool rect_hit(Point p, Point tl, int w, int h);
 

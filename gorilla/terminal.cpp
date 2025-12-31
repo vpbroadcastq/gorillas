@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <iterator>
+#include <string_view>
 #include <thread>
 #include <iostream>
 #include <optional>
@@ -50,23 +51,16 @@ RawMode::~RawMode() {
 }
 
 
-void write(std::string_view s) {    
-    Out out{std::ostreambuf_iterator<char>(std::cout)};
-    out << s;
-    //std::cout << s;
-    std::cout.flush(); // TODO
+void clear_screen(IOut& out) {
+    out << "\x1b[2J\x1b[H";
 }
 
-void clear_screen() {
-    write("\x1b[2J\x1b[H");
+void hide_cursor(IOut& out) {
+    out << "\x1b[?25l"; 
 }
 
-void hide_cursor() {
-    write("\x1b[?25l"); 
-}
-
-void show_cursor() {
-    write("\x1b[?25h");
+void show_cursor(IOut& out) {
+    out << "\x1b[?25h";
 }
 
 std::optional<char> try_read_char() {
@@ -129,8 +123,8 @@ void write_cenetered_text(int row, int w, std::string_view text, IOut& out) {
     //term::write(std::string(text));
 }
 
-void write_intro_screen_and_wait_for_input(int w, IOut& out) {
-    term::clear_screen();
+void write_intro_screen(int w, IOut& out) {
+    term::clear_screen(out);
     write_cenetered_text(3, w, "QBasic GORILLAS (terminal adaptation)", out);
     write_cenetered_text(
         5, w,
@@ -138,65 +132,46 @@ void write_intro_screen_and_wait_for_input(int w, IOut& out) {
     write_cenetered_text(6, w,
                 "Wind and gravity affect the shot; buildings block the path.", out);
     write_cenetered_text(8, w, "Each turn: enter Angle (degrees) and Velocity.", out);
-    write_cenetered_text(10, w, "Press any key to continue.", out);
-    term::wait_any_key();
+    write_cenetered_text(10, w, "Press any key to continue.\n", out);
 }
 
-std::string prompt_line(std::string_view prompt, std::string_view def, IOut& out) {
-    out << prompt;
-    if (!def.empty()) {
-        out << " [" << def << "]";
-    }
-    out << ": ";
-    std::cout << std::flush; // TODO:  Extract
-
-    // TODO:  Extract
+// TODO:  Get directly into an output iterator?
+std::string get_or(std::basic_istream<char>& in, std::string_view def) {
     std::string s;
-    std::getline(std::cin, s);
+    std::getline(in, s);
     if (s.empty()) {
         return std::string(def);
     }
     return s;
 }
 
-// TODO:  to/from_chars
-double prompt_double_or(std::string_view prompt, double def) {
-    while (true) {
-        std::cout << prompt << " [" << def << "]: " << std::flush;
-        std::string s;
-        std::getline(std::cin, s);
-        if (s.empty()) {
-            return def;
-        }
 
-        char *end = nullptr;
-        const double v = std::strtod(s.c_str(), &end);
-        if (end && *end == '\0' && std::isfinite(v)) {
-            return v;
-        }
-
-        std::cout << "Invalid number.\n";
+std::optional<double> try_get_or(std::basic_istream<char>& in, double val) {
+    std::string s;
+    std::getline(in, s);
+    if (s.empty()) {
+        return val;
     }
+    // Note that from_chars does not modify the default value if it fails to obtain a new one
+    std::from_chars_result r = std::from_chars(s.data(), s.data() + s.size(), val);
+    if (r.ec != std::errc{}) {
+        return std::nullopt;
+    }
+    return val;
 }
 
-// TODO:  to/from_chars
-int prompt_int_or(std::string_view prompt, int def, int lo, int hi) {
-    while (true) {
-        std::cout << prompt << " [" << def << "]: " << std::flush;
-        std::string s;
-        std::getline(std::cin, s);
-        if (s.empty()) {
-            return def;
-        }
-
-        char *end = nullptr;
-        long v = std::strtol(s.c_str(), &end, 10);
-        if (end && *end == '\0' && v >= lo && v <= hi) {
-            return static_cast<int>(v);
-        }
-
-        std::cout << "Invalid integer.\n";
+std::optional<int> try_get_or(std::basic_istream<char>& in, int val) {
+    std::string s;
+    std::getline(in, s);
+    if (s.empty()) {
+        return val;
     }
+    // Note that from_chars does not modify the default value if it fails to obtain a new one
+    std::from_chars_result r = std::from_chars(s.data(), s.data() + s.size(), val);
+    if (r.ec != std::errc{}) {
+        return std::nullopt;
+    }
+    return val;
 }
 
 

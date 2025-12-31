@@ -23,10 +23,9 @@ public:
 };
 
 
-void write(std::string_view s);
-void clear_screen();
-void hide_cursor();
-void show_cursor();
+void clear_screen(IOut& out);
+void hide_cursor(IOut& out);
+void show_cursor(IOut& out);
 std::optional<char> try_read_char();
 void wait_any_key();
 std::pair<int,int> term_size();
@@ -35,17 +34,15 @@ std::pair<int,int> term_size();
 // Writes text centered on given row (witdh w)
 // TODO:  Some kind of a TerminalDims struct instead of just w.
 // TODO:  What if text.size() > w?
-void write_cenetered_text(int row, int w, std::string_view text);
+void write_cenetered_text(int row, int w, std::string_view text, IOut& out);
 
-void write_intro_screen_and_wait_for_input(int w, IOut& out);
+void write_intro_screen(int w, IOut& out);
 
-std::string prompt_line(std::string_view prompt, std::string_view def, IOut& out);
+std::string get_or(std::basic_istream<char>& in, std::string_view def);
 
-// TODO:  to/from_chars
-double prompt_double_or(std::string_view prompt, double def);
+std::optional<double> try_get_or(std::basic_istream<char>& in, double def);
+std::optional<int> try_get_or(std::basic_istream<char>& in, int val);
 
-// TODO:  to/from_chars
-int prompt_int_or(std::string_view prompt, int def, int lo = 1, int hi = 99);
 
 
 } // namespace term
