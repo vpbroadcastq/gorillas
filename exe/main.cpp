@@ -6,6 +6,7 @@
 
 #include <gorilla/terminal.h>
 #include <gorilla/game.h>
+#include <gorilla/utils.h>
 
 #include <algorithm>
 #include <chrono>
@@ -76,6 +77,7 @@ static void play_match(GameState& gs) {
 }
 
 int main() {
+    Out out{std::ostreambuf_iterator<char>(std::cout)};
     auto [tw, th] = term::term_size();
 
     GameState gs;
@@ -83,14 +85,14 @@ int main() {
     gs.h = std::min(40, th);
 
     term::hide_cursor();
-    term::write_intro_screen_and_wait_for_input(gs.w);
+    term::write_intro_screen_and_wait_for_input(gs.w, out);
 
     term::show_cursor();
-    gs.p1.name = term::prompt_line("Name of Player 1", "Player 1");
+    gs.p1.name = term::prompt_line("Name of Player 1", "Player 1", out);
     if (gs.p1.name.size() > 10) {
         gs.p1.name.resize(10);
     }
-    gs.p2.name = term::prompt_line("Name of Player 2", "Player 2");
+    gs.p2.name = term::prompt_line("Name of Player 2", "Player 2", out);
     if (gs.p2.name.size() > 10) {
         gs.p2.name.resize(10);
     }

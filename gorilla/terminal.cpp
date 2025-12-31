@@ -51,10 +51,10 @@ RawMode::~RawMode() {
 
 
 void write(std::string_view s) {    
-    Out out{std::ostream_iterator<char>(std::cout)};
+    Out out{std::ostreambuf_iterator<char>(std::cout)};
     out << s;
     //std::cout << s;
-    std::cout.flush();
+    std::cout.flush(); // TODO
 }
 
 void clear_screen() {
@@ -120,33 +120,37 @@ std::pair<int,int> term_size() {
 // Writes text centered on given row (witdh w)
 // TODO:  Some kind of a TerminalDims struct instead of just w.
 // TODO:  What if text.size() > w?
-void write_cenetered_text(int row, int w, std::string_view text) {
+void write_cenetered_text(int row, int w, std::string_view text, IOut& out) {
     int col = std::max(0, (w - static_cast<int>(text.size())) / 2);
     // Move the cursor to (row, col) and write the text
-    term::write("\x1b[" + std::to_string(row) + ";" + std::to_string(col + 1) + "H");
-    term::write(std::string(text));
+    out << "\x1b[" + std::to_string(row) + ";" + std::to_string(col + 1) + "H";
+    out << text;
+    //term::write("\x1b[" + std::to_string(row) + ";" + std::to_string(col + 1) + "H");
+    //term::write(std::string(text));
 }
 
-void write_intro_screen_and_wait_for_input(int w) {
+void write_intro_screen_and_wait_for_input(int w, IOut& out) {
     term::clear_screen();
-    write_cenetered_text(3, w, "QBasic GORILLAS (terminal adaptation)");
+    write_cenetered_text(3, w, "QBasic GORILLAS (terminal adaptation)", out);
     write_cenetered_text(
         5, w,
-        "Hit your opponent with the banana by choosing angle and velocity.");
+        "Hit your opponent with the banana by choosing angle and velocity.", out);
     write_cenetered_text(6, w,
-                "Wind and gravity affect the shot; buildings block the path.");
-    write_cenetered_text(8, w, "Each turn: enter Angle (degrees) and Velocity.");
-    write_cenetered_text(10, w, "Press any key to continue.");
+                "Wind and gravity affect the shot; buildings block the path.", out);
+    write_cenetered_text(8, w, "Each turn: enter Angle (degrees) and Velocity.", out);
+    write_cenetered_text(10, w, "Press any key to continue.", out);
     term::wait_any_key();
 }
 
-std::string prompt_line(std::string_view prompt, std::string_view def) {
-    std::cout << prompt;
+std::string prompt_line(std::string_view prompt, std::string_view def, IOut& out) {
+    out << prompt;
     if (!def.empty()) {
-        std::cout << " [" << def << "]";
+        out << " [" << def << "]";
     }
-    std::cout << ": " << std::flush;
+    out << ": ";
+    std::cout << std::flush; // TODO:  Extract
 
+    // TODO:  Extract
     std::string s;
     std::getline(std::cin, s);
     if (s.empty()) {

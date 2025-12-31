@@ -2,6 +2,7 @@
 #include <optional>
 #include <string_view>
 #include <utility>
+#include "utils.h"
 
 #if defined(__unix__) || defined(__APPLE__)
 #include <termios.h>
@@ -36,9 +37,9 @@ std::pair<int,int> term_size();
 // TODO:  What if text.size() > w?
 void write_cenetered_text(int row, int w, std::string_view text);
 
-void write_intro_screen_and_wait_for_input(int w);
+void write_intro_screen_and_wait_for_input(int w, IOut& out);
 
-std::string prompt_line(std::string_view prompt, std::string_view def = {});
+std::string prompt_line(std::string_view prompt, std::string_view def, IOut& out);
 
 // TODO:  to/from_chars
 double prompt_double_or(std::string_view prompt, double def);
