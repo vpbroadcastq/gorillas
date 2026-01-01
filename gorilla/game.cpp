@@ -89,7 +89,7 @@ int make_wind(GameState &gs) {
     return wind;
 }
 
-void place_gorillas(GameState& gs, const City &city) {
+void place_gorillas(GameState& gs) {
     // Find building segments (where top changes) and place near edges.
     struct Seg {
         int x0 {};
@@ -104,22 +104,22 @@ void place_gorillas(GameState& gs, const City &city) {
     // same building... this loop is finding the boundaries between buildings.
     std::vector<Seg> segs;
     int x0 = 0;
-    int top = city.building_top[0];  // TODO:  Assumes !empty
-    for (int x = 1; x < city.w; ++x) {  // TODO:  Assumes city.w == building_top.size()
-        if (city.building_top[x] != top) {  // TODO:  invert and continue;
-            if (top <= city.ground_y) {
+    int top = gs.city.building_top[0];  // TODO:  Assumes !empty
+    for (int x = 1; x < gs.city.w; ++x) {  // TODO:  Assumes city.w == building_top.size()
+        if (gs.city.building_top[x] != top) {  // TODO:  invert and continue;
+            if (top <= gs.city.ground_y) {
                 segs.push_back({x0, x, top});
             }
             x0 = x;
-            top = city.building_top[x];
+            top = gs.city.building_top[x];
         }
     }
-    if (top <= city.ground_y) {
-        segs.push_back({x0, city.w, top});
+    if (top <= gs.city.ground_y) {
+        segs.push_back({x0, gs.city.w, top});
     }
     if (segs.size() < 4) {
-        segs = {{.x0=0, .x1=city.w / 2, .top=city.building_top[city.w / 4]},
-                {.x0=city.w / 2, .x1=city.w, .top=city.building_top[3 * city.w / 4]}};
+        segs = {{.x0=0, .x1=gs.city.w / 2, .top=gs.city.building_top[gs.city.w / 4]},
+                {.x0=gs.city.w / 2, .x1=gs.city.w, .top=gs.city.building_top[3 * gs.city.w / 4]}};
     }
 
     // TODO:  Casting
@@ -132,8 +132,8 @@ void place_gorillas(GameState& gs, const City &city) {
         int cx = (s.x0 + s.x1) / 2;
         int gy = s.top - 2; // stand slightly above roof
         // gorilla sprite is 2x2-ish
-        p.pos = {std::clamp(cx - 1, 1, city.w - 4),
-                 std::clamp(gy - 1, 1, city.ground_y - 3)};
+        p.pos = {std::clamp(cx - 1, 1, gs.city.w - 4),
+                 std::clamp(gy - 1, 1, gs.city.ground_y - 3)};
     };
 
     place(gs.p1, left_idx);
@@ -141,14 +141,14 @@ void place_gorillas(GameState& gs, const City &city) {
 }
 
 // Draws the full screen
-void draw_frame(const GameState& gs, const City& city, std::optional<Point> banana, std::string_view msg, IOut& out) {
+void draw_frame(const GameState& gs, std::optional<Point> banana, std::string_view msg, IOut& out) {
     // TODO:  Could this be done with a single allocation?  mdspan?
     std::vector<std::string> buf(gs.h, std::string(gs.w, ' '));
 
     // Buildings
-    for (int x = 0; x < city.w; ++x) {
-        int t = city.building_top[x];
-        for (int y = t; y <= city.ground_y; ++y) {
+    for (int x = 0; x < gs.city.w; ++x) {
+        int t = gs.city.building_top[x];
+        for (int y = t; y <= gs.city.ground_y; ++y) {
             buf[y][x] = '#';
         }
     }
@@ -261,7 +261,7 @@ vec get_initial_scaled_velocity(double angle_deg, double velocity) {
     return vec{.x=vx0, .y=vy0};
 }
 
-int plot_shot(GameState& gs, const City& city, int shooter, double angle_deg, double velocity) {
+int plot_shot(GameState& gs, int shooter, double angle_deg, double velocity) {
     if (shooter == 2) {
         angle_deg = 180.0 - angle_deg;
     }
@@ -290,15 +290,15 @@ int plot_shot(GameState& gs, const City& city, int shooter, double angle_deg, do
 
         if (p.x < 0 || p.x >= gs.w || p.y < 0 || p.y >= gs.h - 1) {
             term::clear_screen(out);
-            draw_frame(gs, city, std::nullopt, "Miss (offscreen)", out);
+            draw_frame(gs, std::nullopt, "Miss (offscreen)", out);
             std::cout.flush();
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
             return 0;
         }
 
-        if (city.is_solid(p.x, p.y)) {
+        if (gs.city.is_solid(p.x, p.y)) {
             term::clear_screen(out);
-            draw_frame(gs, city, p, "Hit building", out);
+            draw_frame(gs, p, "Hit building", out);
             std::cout.flush();
             std::this_thread::sleep_for(std::chrono::milliseconds(150));
             return 0;
@@ -311,7 +311,7 @@ int plot_shot(GameState& gs, const City& city, int shooter, double angle_deg, do
             return 2;
         }
         term::clear_screen(out);
-        draw_frame(gs, city, p, shooter == 1 ? "P1 throwing" : "P2 throwing", out);
+        draw_frame(gs, p, shooter == 1 ? "P1 throwing" : "P2 throwing", out);
         std::cout.flush();
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }

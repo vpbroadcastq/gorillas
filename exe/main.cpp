@@ -26,11 +26,11 @@ static void prompt_line(std::string_view prompt, std::string_view def, IOut& out
 }
 
 
-static void victory_dance(GameState &gs, const City &city, int winner) {
+static void victory_dance(GameState &gs, int winner) {
     Out out{std::ostreambuf_iterator<char>(std::cout)};
     for (int i = 0; i < 6; ++i) {
         term::clear_screen(out);
-        draw_frame(gs, city, std::nullopt,
+        draw_frame(gs, std::nullopt,
                    winner == 1 ? "P1 wins the round" : "P2 wins the round", out);
         std::cout.flush();
         std::this_thread::sleep_for(std::chrono::milliseconds(120));
@@ -44,12 +44,12 @@ static void play_match(GameState& gs) {
     Out out{std::ostreambuf_iterator<char>(std::cout)};
     int tosser = 2; // so the first toggle picks P1
     while (gs.p1.score < gs.to_win && gs.p2.score < gs.to_win) {
-        City city = make_city(gs);
+        
         gs.wind = make_wind(gs);
-        place_gorillas(gs, city);
+        place_gorillas(gs);
 
         term::clear_screen(out);
-        draw_frame(gs, city, std::nullopt, "New round (press any key)", out);
+        draw_frame(gs, std::nullopt, "New round (press any key)", out);
         std::cout.flush();
         term::wait_any_key();
 
@@ -73,10 +73,10 @@ static void play_match(GameState& gs) {
             }
             term::hide_cursor(out);
 
-            int result = plot_shot(gs, city, tosser, *angle, *vel);
+            int result = plot_shot(gs, tosser, *angle, *vel);
             if (result == 0) {
                 term::clear_screen(out);
-                draw_frame(gs, city, std::nullopt, "Miss", out);
+                draw_frame(gs, std::nullopt, "Miss", out);
                 std::cout.flush();
                 std::this_thread::sleep_for(std::chrono::milliseconds(250));
                 continue;
@@ -89,13 +89,13 @@ static void play_match(GameState& gs) {
                 } else {
                     gs.p1.score++;
                 }
-                victory_dance(gs, city, 3 - tosser);
+                victory_dance(gs, 3 - tosser);
             } else if (result == 1) {
                 gs.p1.score++;
-                victory_dance(gs, city, 1);
+                victory_dance(gs, 1);
             } else if (result == 2) {
                 gs.p2.score++;
-                victory_dance(gs, city, 2);
+                victory_dance(gs, 2);
             }
 
             hit = true;
@@ -149,6 +149,7 @@ int main() {
     gs.p2.score = 0;
 
     term::hide_cursor(out);
+    gs.city = make_city(gs);
     play_match(gs);
 
     term::show_cursor(out);

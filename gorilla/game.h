@@ -51,6 +51,9 @@ struct GameState {
 
     Player p1{.name="Player 1"};
     Player p2{.name="Player 2"};
+
+    City city;
+
     std::mt19937 rng{std::random_device{}()};
 };
 
@@ -60,10 +63,10 @@ struct GameState {
 // Because of the rng.
 City make_city(GameState &gs);
 int make_wind(GameState &gs);
-void place_gorillas(GameState& gs, const City &city);
+void place_gorillas(GameState& gs);
 
 // Draws the full screen
-void draw_frame(const GameState& gs, const City& city, std::optional<Point> banana, std::string_view msg, IOut& out);
+void draw_frame(const GameState& gs, std::optional<Point> banana, std::string_view msg, IOut& out);
 
 bool rect_hit(Point p, Point tl, int w, int h);
 
@@ -75,7 +78,7 @@ vec get_initial_velocity(double angle_deg, double velocity);
 // TODO:  Separate out the drawing from the physics.  This should just return the trajectory and perhaps
 // the hit result.
 // Returns: 0 miss, 1 hit P1, 2 hit P2, 3 hit self
-int plot_shot(GameState& gs, const City& city, int shooter, double angle_deg, double velocity);
+int plot_shot(GameState& gs, int shooter, double angle_deg, double velocity);
 
 
 
