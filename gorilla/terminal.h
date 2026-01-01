@@ -41,7 +41,7 @@ void write_intro_screen(int w, IOut& out);
 std::string get_or(std::basic_istream<char>& in, std::string_view def);
 
 //
-// try_get_or retuens empty if the user entered invalid input, for example, someone entered a string
+// try_get_or returns empty if the user entered invalid input, for example, someone entered a string
 // when a number was expected.  If the user entered nothing, the default value is returned inside the
 // optional.
 //

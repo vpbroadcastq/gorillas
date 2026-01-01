@@ -12,8 +12,7 @@ static int irand(std::mt19937 &rng, int lo, int hi) {
     return dist(rng);
 }
 
-// Why does it need to modify GameState?
-// Because of the rng and the wind value.  Why is the wind value part of make_city?
+// Why does it need to modify GameState
 City make_city(GameState &gs) {
     City city;
     city.w = gs.w;
@@ -27,11 +26,13 @@ City make_city(GameState &gs) {
     const int min_h = std::max(3, gs.h / 8);
     const int max_h = std::max(min_h + 1, gs.h / 2);
 
-    int slope = irand(gs.rng, 1, 6);
+    const int slope = irand(gs.rng, 1, 6);
     int newHt =
         (slope == 1 || slope == 3 || slope == 4 || slope == 5) ? min_h : max_h;
-    int htInc = std::max(1, gs.h / 16);
+    const int htInc = std::max(1, gs.h / 16);
 
+    // Sets newHt.  The idea is that newHt varies systematically with x to bias the building heights to generate
+    // some sort of "interesting" shape.
     auto slope_step = [&](int xcur) {
         switch (slope) {
         case 1:
@@ -58,10 +59,10 @@ City make_city(GameState &gs) {
 
     int x = 0;
     while (x < gs.w) {
-        slope_step(x);
+        slope_step(x);  // Set newHt; always on [min_h, max_h]
         int bw = irand(gs.rng, min_w, max_w);
         if (x + bw > gs.w) {
-            bw = gs.w - x;
+            bw = gs.w - x;  // Don't overflow the screen to the right
         }
 
         int bh = irand(gs.rng, min_h, max_h);
@@ -74,6 +75,10 @@ City make_city(GameState &gs) {
         x += bw;
     }
 
+    return city;
+}
+
+int make_wind(GameState &gs) {
     // BASIC-ish wind: [-5..5] with occasional extra gust.
     int wind = irand(gs.rng, -5, 5);
     if (irand(gs.rng, 1, 3) == 1 && wind != 0) {
@@ -81,8 +86,7 @@ City make_city(GameState &gs) {
         wind += (wind > 0 ? extra : -extra);
     }
     gs.wind = static_cast<double>(wind);
-
-    return city;
+    return wind;
 }
 
 void place_gorillas(GameState& gs, const City &city) {
@@ -257,7 +261,7 @@ vec get_initial_scaled_velocity(double angle_deg, double velocity) {
     return vec{.x=vx0, .y=vy0};
 }
 
-int plot_shot_new(GameState& gs, const City& city, int shooter, double angle_deg, double velocity) {
+int plot_shot(GameState& gs, const City& city, int shooter, double angle_deg, double velocity) {
     if (shooter == 2) {
         angle_deg = 180.0 - angle_deg;
     }
@@ -315,77 +319,4 @@ int plot_shot_new(GameState& gs, const City& city, int shooter, double angle_deg
     return 0;
 }
 
-
-
-// Computes banana trajectory and draws it.
-// TODO:  Separate out the drawing from the physics.  This should just return the trajectory and perhaps
-// the hit result.
-// Returns: 0 miss, 1 hit P1, 2 hit P2, 3 hit self
-// TODO:  This is too coupled to gamestate/city/shooter
-/*int plot_shot_old(GameState& gs, const City& city, int shooter, double angle_deg, double velocity) {
-    if (shooter == 2) {
-        angle_deg = 180.0 - angle_deg;
-    }
-
-    if (velocity < 2.0) {
-        return 3; // too slow -> self hit
-    }
-
-    const double pi = 3.14159265358979323846;  // TODO:  std::numbers
-    const double a = angle_deg * pi / 180.0;
-
-    // Terminal-scale tuning.
-    const double v = velocity * 0.35;
-    const double vx0 = std::cos(a) * v;
-    const double vy0 = std::sin(a) * v;
-
-    const double wind_ax = (gs.wind / 5.0) * 0.02;
-    const double g = (gs.gravity / 9.8) * 0.06;
-
-    const Player &sp = (shooter == 1) ? gs.p1 : gs.p2;
-    double x0 = sp.pos.x + 1;  // TODO:  Why +1?
-    double y0 = sp.pos.y - 1;  // TODO:  Why -1?
-
-    const double dt = 0.12;
-    double t = 0.0;
-
-    Out out{std::ostreambuf_iterator<char>(std::cout)};
-    for (int steps = 0; steps < 2000; ++steps) {
-        t += dt;
-        const double xf = x0 + vx0 * t + 0.5 * wind_ax * t * t;
-        const double yf = y0 - vy0 * t + 0.5 * g * t * t;
-
-        Point p{(int)std::lround(xf), (int)std::lround(yf)};
-
-        if (p.x < 0 || p.x >= gs.w || p.y < 0 || p.y >= gs.h - 1) {
-            term::clear_screen(out);
-            draw_frame(gs, city, std::nullopt, "Miss (offscreen)", out);
-            std::cout.flush();
-            std::this_thread::sleep_for(std::chrono::milliseconds(250));
-            return 0;
-        }
-
-        if (city.is_solid(p.x, p.y)) {
-            term::clear_screen(out);
-            draw_frame(gs, city, p, "Hit building", out);
-            std::cout.flush();
-            std::this_thread::sleep_for(std::chrono::milliseconds(150));
-            return 0;
-        }
-
-        if (rect_hit(p, gs.p1.pos, 2, 2)) {
-            return 1;
-        }
-        if (rect_hit(p, gs.p2.pos, 2, 2)) {
-            return 2;
-        }
-
-        term::clear_screen(out);
-        draw_frame(gs, city, p, shooter == 1 ? "P1 throwing" : "P2 throwing", out);
-        std::cout.flush();
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
-
-    return 0;
-}*/
 

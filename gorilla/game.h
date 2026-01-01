@@ -46,7 +46,7 @@ struct GameState {
     int w = 80;
     int h = 24;
     double gravity = 9.8;
-    double wind = 0.0; // roughly “BASIC wind”: -? .. +?
+    double wind = 0.0;  // Set by make_wind()
     int to_win = 3;
 
     Player p1{.name="Player 1"};
@@ -57,8 +57,9 @@ struct GameState {
 
 
 // Why does it need to modify GameState?
-// Because of the rng and the wind value.  Why is the wind value part of make_city?
+// Because of the rng.
 City make_city(GameState &gs);
+int make_wind(GameState &gs);
 void place_gorillas(GameState& gs, const City &city);
 
 // Draws the full screen
@@ -74,8 +75,7 @@ vec get_initial_velocity(double angle_deg, double velocity);
 // TODO:  Separate out the drawing from the physics.  This should just return the trajectory and perhaps
 // the hit result.
 // Returns: 0 miss, 1 hit P1, 2 hit P2, 3 hit self
-int plot_shot_old(GameState& gs, const City& city, int shooter, double angle_deg, double velocity);
-int plot_shot_new(GameState& gs, const City& city, int shooter, double angle_deg, double velocity);
+int plot_shot(GameState& gs, const City& city, int shooter, double angle_deg, double velocity);
 
 
 

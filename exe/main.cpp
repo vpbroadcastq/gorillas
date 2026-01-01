@@ -37,11 +37,15 @@ static void victory_dance(GameState &gs, const City &city, int winner) {
     }
 }
 
+//
+// Main gamne loop
+//
 static void play_match(GameState& gs) {
     Out out{std::ostreambuf_iterator<char>(std::cout)};
     int tosser = 2; // so the first toggle picks P1
     while (gs.p1.score < gs.to_win && gs.p2.score < gs.to_win) {
         City city = make_city(gs);
+        gs.wind = make_wind(gs);
         place_gorillas(gs, city);
 
         term::clear_screen(out);
@@ -69,7 +73,7 @@ static void play_match(GameState& gs) {
             }
             term::hide_cursor(out);
 
-            int result = plot_shot_new(gs, city, tosser, *angle, *vel);
+            int result = plot_shot(gs, city, tosser, *angle, *vel);
             if (result == 0) {
                 term::clear_screen(out);
                 draw_frame(gs, city, std::nullopt, "Miss", out);
