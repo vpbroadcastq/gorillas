@@ -69,7 +69,7 @@ static void play_match(GameState& gs) {
             }
             term::hide_cursor(out);
 
-            int result = plot_shot(gs, city, tosser, *angle, *vel);
+            int result = plot_shot_new(gs, city, tosser, *angle, *vel);
             if (result == 0) {
                 term::clear_screen(out);
                 draw_frame(gs, city, std::nullopt, "Miss", out);

@@ -10,6 +10,12 @@ struct Point {
     int y = 0;
 };
 
+struct vec {
+    double x {};
+    double y {};
+};
+
+
 // TODO:  Is the width implicit in the size of the vector?
 struct City {
     // Do these have to be constrained to be < the terminal dimensions?
@@ -60,10 +66,17 @@ void draw_frame(const GameState& gs, const City& city, std::optional<Point> bana
 
 bool rect_hit(Point p, Point tl, int w, int h);
 
+// Gets the initial velocity vector for a given angle/velocity SCALED FOR THE TERMINAL
+vec get_initial_velocity(double angle_deg, double velocity);
 
 // Computes banana trajectory and draws it.
+// Decides if there has been a collision.
 // TODO:  Separate out the drawing from the physics.  This should just return the trajectory and perhaps
 // the hit result.
 // Returns: 0 miss, 1 hit P1, 2 hit P2, 3 hit self
-int plot_shot(GameState& gs, const City& city, int shooter, double angle_deg, double velocity);
+int plot_shot_old(GameState& gs, const City& city, int shooter, double angle_deg, double velocity);
+int plot_shot_new(GameState& gs, const City& city, int shooter, double angle_deg, double velocity);
+
+
+
 

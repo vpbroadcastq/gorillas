@@ -206,11 +206,123 @@ bool rect_hit(Point p, Point tl, int w, int h) {
 }
 
 
+class banana_trajectory {
+    // Initial
+    double x0_ {}; // m
+    double y0_ {}; // m
+    double vx0_ {}; // m/s
+    double vy0_ {}; // m/s
+    double wind_ {};
+    double g_ {};
+    // Current
+    double x_ {}; // m
+    double y_ {}; // m
+    double t_ {}; // s
+public:
+    banana_trajectory(Point p, double vx, double vy, double wind_v, double g) :
+        x0_{static_cast<double>(p.x)},
+        y0_{static_cast<double>(p.y)},
+        vx0_{vx},
+        vy0_{vy},
+        wind_{wind_v},
+        g_{g}
+        {}
+
+    // TODO:  Really the user shouldn't be able to specify dt.  User should just ask for a time.
+    // dt should be some static constant or something.
+    Point step(double dt) {
+        t_ += dt;
+        x_ = x0_ + vx0_*t_ + 0.5*wind_*t_*t_;
+        y_ = y0_ - vy0_*t_ + 0.5*g_*t_*t_;
+
+        return get();
+    }
+
+    Point get() const {
+        int x = static_cast<int>(std::lround(x_));
+        int y = static_cast<int>(std::lround(y_));
+        return Point{.x=x, .y=y};
+    }
+};
+
+// TODO:  Terminal scaling factors should be constants somewhere
+// TODO:  Seperate scaling from conversion between vector & algne-magnitude rpresentations
+vec get_initial_scaled_velocity(double angle_deg, double velocity) {
+    const double a = angle_deg * std::numbers::pi / 180.0;
+    // Terminal-scale tuning.
+    const double v = velocity * 0.35;
+    const double vx0 = std::cos(a) * v;
+    const double vy0 = std::sin(a) * v;
+
+    return vec{.x=vx0, .y=vy0};
+}
+
+int plot_shot_new(GameState& gs, const City& city, int shooter, double angle_deg, double velocity) {
+    if (shooter == 2) {
+        angle_deg = 180.0 - angle_deg;
+    }
+
+    const double a = angle_deg * std::numbers::pi / 180.0;
+
+    // Terminal-scale tuning.
+    // TODO:  How should this be factored out?
+    const vec init_v = get_initial_scaled_velocity(angle_deg, velocity);
+    const double wind_ax = (gs.wind / 5.0) * 0.02;
+    const double g = (gs.gravity / 9.8) * 0.06;
+
+    const Player &sp = (shooter == 1) ? gs.p1 : gs.p2;
+    double x0 = sp.pos.x + 1;  // TODO:  Why +1?
+    double y0 = sp.pos.y - 1;  // TODO:  Why -1?
+    Point init_pos{.x=static_cast<int>(std::lround(x0)),
+                    .y=static_cast<int>(std::lround(y0))};
+
+    banana_trajectory traj(init_pos, init_v.x, init_v.y, wind_ax, g);
+
+    const double dt = 0.12;
+
+    Out out{std::ostreambuf_iterator<char>(std::cout)};
+    for (int steps = 0; steps < 2000; ++steps) {
+        Point p = traj.step(dt);
+
+        if (p.x < 0 || p.x >= gs.w || p.y < 0 || p.y >= gs.h - 1) {
+            term::clear_screen(out);
+            draw_frame(gs, city, std::nullopt, "Miss (offscreen)", out);
+            std::cout.flush();
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+            return 0;
+        }
+
+        if (city.is_solid(p.x, p.y)) {
+            term::clear_screen(out);
+            draw_frame(gs, city, p, "Hit building", out);
+            std::cout.flush();
+            std::this_thread::sleep_for(std::chrono::milliseconds(150));
+            return 0;
+        }
+
+        if (rect_hit(p, gs.p1.pos, 2, 2)) {
+            return 1;
+        }
+        if (rect_hit(p, gs.p2.pos, 2, 2)) {
+            return 2;
+        }
+        term::clear_screen(out);
+        draw_frame(gs, city, p, shooter == 1 ? "P1 throwing" : "P2 throwing", out);
+        std::cout.flush();
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+
+    return 0;
+}
+
+
+
 // Computes banana trajectory and draws it.
 // TODO:  Separate out the drawing from the physics.  This should just return the trajectory and perhaps
 // the hit result.
 // Returns: 0 miss, 1 hit P1, 2 hit P2, 3 hit self
-int plot_shot(GameState& gs, const City& city, int shooter, double angle_deg, double velocity) {
+// TODO:  This is too coupled to gamestate/city/shooter
+/*int plot_shot_old(GameState& gs, const City& city, int shooter, double angle_deg, double velocity) {
     if (shooter == 2) {
         angle_deg = 180.0 - angle_deg;
     }
@@ -231,8 +343,8 @@ int plot_shot(GameState& gs, const City& city, int shooter, double angle_deg, do
     const double g = (gs.gravity / 9.8) * 0.06;
 
     const Player &sp = (shooter == 1) ? gs.p1 : gs.p2;
-    double x0 = sp.pos.x + 1;
-    double y0 = sp.pos.y - 1;
+    double x0 = sp.pos.x + 1;  // TODO:  Why +1?
+    double y0 = sp.pos.y - 1;  // TODO:  Why -1?
 
     const double dt = 0.12;
     double t = 0.0;
@@ -275,5 +387,5 @@ int plot_shot(GameState& gs, const City& city, int shooter, double angle_deg, do
     }
 
     return 0;
-}
+}*/
 
