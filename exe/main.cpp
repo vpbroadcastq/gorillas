@@ -42,41 +42,42 @@ static void victory_dance(GameState &gs, int winner) {
 //
 static void play_match(GameState& gs) {
     Out out{std::ostreambuf_iterator<char>(std::cout)};
-    int tosser = 2; // so the first toggle picks P1
+    //int tosser = 2; // so the first toggle picks P1
     while (gs.p1.score < gs.to_win && gs.p2.score < gs.to_win) {
+        gs.state = State::NewRound;
         gs.wind = make_wind(gs);
         place_gorillas(gs);
         
-        gs.state = State::NewRound;
         term::clear_screen(out);
         draw_frame(gs, std::nullopt, "New round (press any key)", out);
         std::cout.flush();
         term::wait_any_key();
 
-        bool hit = false;
-        while (!hit) {
-            tosser = (tosser == 1) ? 2 : 1;
-
+        gs.player_hit.reset();
+        while (!gs.player_hit) {
+            // On the first pass, gs.current_player is empty, so player 1 is selected
+            gs.current_player = (gs.current_player == 1) ? 2 : 1;
+            gs.current_angle.reset();
+            gs.current_velocity.reset();
             gs.state = State::PlayerPromptAngle;
+
             term::show_cursor(out);
             std::cout << "\n"
-                      << ((tosser == 1) ? gs.p1.name : gs.p2.name)
+                      << ((gs.current_player == 1) ? gs.p1.name : gs.p2.name)
                       << "'s turn.\n";
-            std::optional<double> angle;
-            while (!angle) {
+            while (!gs.current_angle) {
                 prompt_line("Angle (degrees 0-180)", "45.0", out);
-                angle = term::try_get_or(std::cin, 45.0);
+                gs.current_angle = term::try_get_or(std::cin, 45.0);
             }
             gs.state = State::PlayerPromptVel;
-            std::optional<double> vel;
-            while (!vel) {
+            while (!gs.current_velocity) {
                 prompt_line("Velocity", "60.0", out);
-                vel = term::try_get_or(std::cin, 60.0);
+                gs.current_velocity = term::try_get_or(std::cin, 60.0);
             }
             term::hide_cursor(out);
 
             gs.state = State::PlayerThrowing;
-            int result = plot_shot(gs, tosser, *angle, *vel);
+            int result = plot_shot(gs, *gs.current_player, *gs.current_angle, *gs.current_velocity);
             gs.state = State::ThrowResult;
             if (result == 0) {
                 term::clear_screen(out);
@@ -88,21 +89,23 @@ static void play_match(GameState& gs) {
 
             // Score update (BASIC: HITSELF gives point to opponent)
             if (result == 3) {
-                if (tosser == 1) {
+                gs.player_hit = *gs.current_player;
+                if (gs.current_player == 1) {
                     gs.p2.score++;
                 } else {
                     gs.p1.score++;
                 }
-                victory_dance(gs, 3 - tosser);
+                victory_dance(gs, 3 - *gs.current_player);
             } else if (result == 1) {
+                gs.player_hit = 2;
                 gs.p1.score++;
                 victory_dance(gs, 1);
             } else if (result == 2) {
+                gs.player_hit = 1;
                 gs.p2.score++;
                 victory_dance(gs, 2);
             }
 
-            hit = true;
             std::this_thread::sleep_for(std::chrono::milliseconds(300));
         }
     }

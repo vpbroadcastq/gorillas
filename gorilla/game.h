@@ -72,8 +72,9 @@ struct GameState {
     City city;
 
     std::optional<int> current_player;
-    std::optional<int> current_angle;
-    std::optional<int> current_velocity;
+    std::optional<double> current_angle;
+    std::optional<double> current_velocity;
+    std::optional<int> player_hit;  // The idx of the player that has just been hit
 
     State state {State::Welcome};
 
