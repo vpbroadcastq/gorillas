@@ -75,19 +75,15 @@ struct GameState {
     std::optional<double> current_angle;
     std::optional<double> current_velocity;
     std::optional<int> player_hit;  // The idx of the player that has just been hit
+    std::optional<Point> banana_pos;
 
     State state {State::Welcome};
-
-    std::mt19937 rng{std::random_device{}()};
 };
 
 
-
-// Why does it need to modify GameState?
-// Because of the rng.
-City make_city(GameState &gs);
-int make_wind(GameState &gs);
-void place_gorillas(GameState& gs);
+int make_wind(const GameState& gs, IRandom& rand);
+void place_gorillas(GameState& gs, IRandom& rand);
+City make_city(const GameState& gs, IRandom& rand);
 
 // Draws the full screen
 void draw_frame(const GameState& gs, std::optional<Point> banana, std::string_view msg, IOut& out);

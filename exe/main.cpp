@@ -40,13 +40,13 @@ static void victory_dance(GameState &gs, int winner) {
 //
 // Main gamne loop
 //
-static void play_match(GameState& gs) {
+static void play_match(GameState& gs, IRandom& rand) {
     Out out{std::ostreambuf_iterator<char>(std::cout)};
     //int tosser = 2; // so the first toggle picks P1
     while (gs.p1.score < gs.to_win && gs.p2.score < gs.to_win) {
         gs.state = State::NewRound;
-        gs.wind = make_wind(gs);
-        place_gorillas(gs);
+        gs.wind = make_wind(gs, rand);
+        place_gorillas(gs, rand);
         
         term::clear_screen(out);
         draw_frame(gs, std::nullopt, "New round (press any key)", out);
@@ -115,7 +115,8 @@ static void play_match(GameState& gs) {
 int main() {
     Out out{std::ostreambuf_iterator<char>(std::cout)};
     auto [tw, th] = term::term_size();
-
+    
+    Random rand;
     GameState gs;
     gs.w = std::min(120, tw);
     gs.h = std::min(40, th);
@@ -161,8 +162,8 @@ int main() {
     gs.p2.score = 0;
 
     term::hide_cursor(out);
-    gs.city = make_city(gs);
-    play_match(gs);
+    gs.city = make_city(gs, rand);  // TODO:  I'm not making a new city each round???
+    play_match(gs, rand);
 
     term::show_cursor(out);
     term::clear_screen(out);

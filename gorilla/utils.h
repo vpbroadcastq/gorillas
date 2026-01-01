@@ -1,5 +1,23 @@
 #pragma once
 #include <utility>
+#include <random>
+
+
+class IRandom {
+public:
+    virtual ~IRandom() = default;
+    // Generate a random int on [lo, hi]
+    virtual int irand(int lo, int hi) = 0;
+};
+
+
+class Random : public IRandom {
+    std::mt19937 rng_;
+public:
+    Random();
+    virtual int irand(int lo, int hi) override;
+};
+
 
 
 class IOut {

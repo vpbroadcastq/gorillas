@@ -1,19 +1,16 @@
 #include "game.h"
 
 #include "terminal.h"
+#include "utils.h"
 #include <algorithm>
 #include <chrono>
 #include <iostream>
 #include <thread>
 
-// Generate a random int on [lo, hi]
-static int irand(std::mt19937 &rng, int lo, int hi) {
-    std::uniform_int_distribution<int> dist(lo, hi);
-    return dist(rng);
-}
 
-// Why does it need to modify GameState
-City make_city(GameState &gs) {
+
+
+City make_city(const GameState& gs, IRandom& rand) {
     City city;
     city.w = gs.w;
     city.h = gs.h;
@@ -26,7 +23,7 @@ City make_city(GameState &gs) {
     const int min_h = std::max(3, gs.h / 8);
     const int max_h = std::max(min_h + 1, gs.h / 2);
 
-    const int slope = irand(gs.rng, 1, 6);
+    const int slope = rand.irand(1, 6);
     int newHt =
         (slope == 1 || slope == 3 || slope == 4 || slope == 5) ? min_h : max_h;
     const int htInc = std::max(1, gs.h / 16);
@@ -60,12 +57,12 @@ City make_city(GameState &gs) {
     int x = 0;
     while (x < gs.w) {
         slope_step(x);  // Set newHt; always on [min_h, max_h]
-        int bw = irand(gs.rng, min_w, max_w);
+        int bw = rand.irand( min_w, max_w);
         if (x + bw > gs.w) {
             bw = gs.w - x;  // Don't overflow the screen to the right
         }
 
-        int bh = irand(gs.rng, min_h, max_h);
+        int bh = rand.irand(min_h, max_h);
         bh = std::clamp((bh + newHt) / 2, min_h, max_h);
 
         int top = city.ground_y - bh + 1;
@@ -78,18 +75,19 @@ City make_city(GameState &gs) {
     return city;
 }
 
-int make_wind(GameState &gs) {
+int make_wind(const GameState& gs, IRandom& rand) {
     // BASIC-ish wind: [-5..5] with occasional extra gust.
-    int wind = irand(gs.rng, -5, 5);
-    if (irand(gs.rng, 1, 3) == 1 && wind != 0) {
-        int extra = irand(gs.rng, 1, 10);
+    int wind = rand.irand(-5, 5);
+    if (rand.irand(1, 3) == 1 && wind != 0) {
+        int extra = rand.irand(1, 10);
         wind += (wind > 0 ? extra : -extra);
     }
-    gs.wind = static_cast<double>(wind);
+
     return wind;
 }
 
-void place_gorillas(GameState& gs) {
+// TODO:  Return gorilla positions?  Make it work like make_wind?
+void place_gorillas(GameState& gs, IRandom& rand) {
     // Find building segments (where top changes) and place near edges.
     struct Seg {
         int x0 {};
@@ -123,8 +121,8 @@ void place_gorillas(GameState& gs) {
     }
 
     // TODO:  Casting
-    int left_idx = std::clamp(1 + irand(gs.rng, 0, 1), 0, (int)segs.size() - 1);
-    int right_idx = std::clamp((int)segs.size() - 2 - irand(gs.rng, 0, 1), 0,
+    int left_idx = std::clamp(1 + rand.irand(0, 1), 0, (int)segs.size() - 1);
+    int right_idx = std::clamp((int)segs.size() - 2 - rand.irand(0, 1), 0,
                                (int)segs.size() - 1);
 
     auto place = [&](Player &p, int idx) {
@@ -286,9 +284,9 @@ int plot_shot(GameState& gs, int shooter, double angle_deg, double velocity) {
 
     Out out{std::ostreambuf_iterator<char>(std::cout)};
     for (int steps = 0; steps < 2000; ++steps) {
-        Point p = traj.step(dt);
+        gs.banana_pos = traj.step(dt);
 
-        if (p.x < 0 || p.x >= gs.w || p.y < 0 || p.y >= gs.h - 1) {
+        if (gs.banana_pos->x < 0 || gs.banana_pos->x >= gs.w || gs.banana_pos->y < 0 || gs.banana_pos->y >= gs.h - 1) {
             term::clear_screen(out);
             draw_frame(gs, std::nullopt, "Miss (offscreen)", out);
             std::cout.flush();
@@ -296,22 +294,22 @@ int plot_shot(GameState& gs, int shooter, double angle_deg, double velocity) {
             return 0;
         }
 
-        if (gs.city.is_solid(p.x, p.y)) {
+        if (gs.city.is_solid(gs.banana_pos->x, gs.banana_pos->y)) {
             term::clear_screen(out);
-            draw_frame(gs, p, "Hit building", out);
+            draw_frame(gs, *gs.banana_pos, "Hit building", out);
             std::cout.flush();
             std::this_thread::sleep_for(std::chrono::milliseconds(150));
             return 0;
         }
 
-        if (rect_hit(p, gs.p1.pos, 2, 2)) {
+        if (rect_hit(*gs.banana_pos, gs.p1.pos, 2, 2)) {
             return 1;
         }
-        if (rect_hit(p, gs.p2.pos, 2, 2)) {
+        if (rect_hit(*gs.banana_pos, gs.p2.pos, 2, 2)) {
             return 2;
         }
         term::clear_screen(out);
-        draw_frame(gs, p, shooter == 1 ? "P1 throwing" : "P2 throwing", out);
+        draw_frame(gs, *gs.banana_pos, shooter == 1 ? "P1 throwing" : "P2 throwing", out);
         std::cout.flush();
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
