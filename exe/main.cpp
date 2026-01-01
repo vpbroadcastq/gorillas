@@ -44,10 +44,10 @@ static void play_match(GameState& gs) {
     Out out{std::ostreambuf_iterator<char>(std::cout)};
     int tosser = 2; // so the first toggle picks P1
     while (gs.p1.score < gs.to_win && gs.p2.score < gs.to_win) {
-        
         gs.wind = make_wind(gs);
         place_gorillas(gs);
-
+        
+        gs.state = State::NewRound;
         term::clear_screen(out);
         draw_frame(gs, std::nullopt, "New round (press any key)", out);
         std::cout.flush();
@@ -57,6 +57,7 @@ static void play_match(GameState& gs) {
         while (!hit) {
             tosser = (tosser == 1) ? 2 : 1;
 
+            gs.state = State::PlayerPromptAngle;
             term::show_cursor(out);
             std::cout << "\n"
                       << ((tosser == 1) ? gs.p1.name : gs.p2.name)
@@ -66,6 +67,7 @@ static void play_match(GameState& gs) {
                 prompt_line("Angle (degrees 0-180)", "45.0", out);
                 angle = term::try_get_or(std::cin, 45.0);
             }
+            gs.state = State::PlayerPromptVel;
             std::optional<double> vel;
             while (!vel) {
                 prompt_line("Velocity", "60.0", out);
@@ -73,7 +75,9 @@ static void play_match(GameState& gs) {
             }
             term::hide_cursor(out);
 
+            gs.state = State::PlayerThrowing;
             int result = plot_shot(gs, tosser, *angle, *vel);
+            gs.state = State::ThrowResult;
             if (result == 0) {
                 term::clear_screen(out);
                 draw_frame(gs, std::nullopt, "Miss", out);
@@ -102,6 +106,7 @@ static void play_match(GameState& gs) {
             std::this_thread::sleep_for(std::chrono::milliseconds(300));
         }
     }
+    gs.state = State::GameOver;
 }
 
 int main() {
@@ -118,12 +123,14 @@ int main() {
     term::wait_any_key();
 
     term::show_cursor(out);
+    gs.state = State::PromptPlayer1;
     prompt_line("Name of Player 1", "Player 1", out);
     std::cout.flush();
     gs.p1.name = term::get_or(std::cin, "Player 1");
     if (gs.p1.name.size() > 10) {
         gs.p1.name.resize(10);
     }
+    gs.state = State::PromptPlayer2;
     prompt_line("Name of Player 2", "Player 2", out);
     std::cout.flush();
     gs.p2.name = term::get_or(std::cin, "Player 2");
@@ -131,6 +138,7 @@ int main() {
         gs.p2.name.resize(10);
     }
 
+    gs.state = State::PromptPtsToWin;
     std::optional<int> pts_to_win;
     while (!pts_to_win) {
         prompt_line("Play to how many total points", "3", out);
@@ -138,6 +146,7 @@ int main() {
     }
     gs.to_win = *pts_to_win;
 
+    gs.state = State::PromptGravity;
     std::optional<double> gravity;
     while (!gravity) {
         prompt_line("Gravity in meters/sec^2 (Earth=9.8)", "9.8", out);

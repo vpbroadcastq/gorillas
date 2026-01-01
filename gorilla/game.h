@@ -40,6 +40,23 @@ struct Player {
     int score = 0;
 };
 
+
+// I won't need all these.  For example, probably can colapse Player1Throw and Player2Throw
+// into a single state and distinguish the current player by looking at some other data.
+enum class State {
+    Welcome,
+    PromptPlayer1,
+    PromptPlayer2,
+    PromptPtsToWin,
+    PromptGravity,
+    NewRound,  // "press any key to start"
+    PlayerPromptAngle,
+    PlayerPromptVel,
+    PlayerThrowing,  // Throw in progress (banana in flight)
+    ThrowResult,  // The result of the throw is known (victory_dance(), "miss", whatever)
+    GameOver,
+};
+
 // Note that GameState does not hold the city?
 struct GameState {
     // Terminal dimensions?
@@ -53,6 +70,12 @@ struct GameState {
     Player p2{.name="Player 2"};
 
     City city;
+
+    std::optional<int> current_player;
+    std::optional<int> current_angle;
+    std::optional<int> current_velocity;
+
+    State state {State::Welcome};
 
     std::mt19937 rng{std::random_device{}()};
 };
