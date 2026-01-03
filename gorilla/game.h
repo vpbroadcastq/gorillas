@@ -1,7 +1,8 @@
 #pragma once
+#include <condition_variable>
+#include <mutex>
 #include <vector>
 #include <string>
-#include <random>
 #include <optional>
 #include "utils.h"
 
@@ -40,18 +41,24 @@ struct Player {
     int score = 0;
 };
 
+enum class HitResult {
+    Offscreen,
+    HitBuilding,
+    HitPlayer1,
+    HitPlayer2,
+};
 
 // I won't need all these.  For example, probably can colapse Player1Throw and Player2Throw
 // into a single state and distinguish the current player by looking at some other data.
 enum class State {
+    Initializing,
     Welcome,
     PromptPlayer1,
     PromptPlayer2,
     PromptPtsToWin,
     PromptGravity,
     NewRound,  // "press any key to start"
-    PlayerPromptAngle,
-    PlayerPromptVel,
+    PromptAngleVelocity,
     PlayerThrowing,  // Throw in progress (banana in flight)
     ThrowResult,  // The result of the throw is known (victory_dance(), "miss", whatever)
     GameOver,
@@ -76,10 +83,26 @@ struct GameState {
     std::optional<double> current_velocity;
     std::optional<int> player_hit;  // The idx of the player that has just been hit
     std::optional<Point> banana_pos;
+    std::optional<HitResult> last_hit_result;
 
-    State state {State::Welcome};
+    State state {State::Initializing};
+
+    State SetState(State s) {
+        state = s;
+        {
+            std::unique_lock<std::mutex> lock(GameState::shared_gs_mtx_);
+            GameState::shared_ = *this;
+        }
+        GameState::cv_.notify_all();
+        return state;
+    }
+
+    static GameState shared_;
+    static std::mutex shared_gs_mtx_;
+    static std::condition_variable cv_;
 };
 
+void render();
 
 int make_wind(const GameState& gs, IRandom& rand);
 void place_gorillas(GameState& gs, IRandom& rand);
@@ -98,7 +121,7 @@ vec get_initial_velocity(double angle_deg, double velocity);
 // TODO:  Separate out the drawing from the physics.  This should just return the trajectory and perhaps
 // the hit result.
 // Returns: 0 miss, 1 hit P1, 2 hit P2, 3 hit self
-int plot_shot(GameState& gs, int shooter, double angle_deg, double velocity);
+HitResult plot_shot(GameState& gs, int shooter, double angle_deg, double velocity);
 
 
 

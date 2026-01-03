@@ -2,12 +2,12 @@
 #include "utils.h"
 #include <algorithm>
 #include <chrono>
-#include <iterator>
+#include <mutex>
 #include <string_view>
 #include <thread>
 #include <iostream>
 #include <optional>
-#include <cmath>
+
 
 #if defined(__unix__) || defined(__APPLE__)
   #include <sys/ioctl.h>
@@ -16,6 +16,16 @@
 #endif
 
 namespace term {
+
+std::mutex term_mtx; // Access to cin/cout
+
+std::mutex input_data_mtx; // Protects the string below
+std::string input_data; // Mechanism for render thread to pass terminal input back to main thread
+std::optional<int> input_data_oint;
+std::optional<double> input_data_odb1;
+std::optional<double> input_data_odb2;
+std::condition_variable input_data_cv; // Notifies main thread of new input available
+
 
 RawMode::RawMode() {
 #if defined(__unix__) || defined(__APPLE__)
@@ -172,6 +182,15 @@ std::optional<int> try_get_or(std::basic_istream<char>& in, int val) {
         return std::nullopt;
     }
     return val;
+}
+
+
+void prompt_line(std::string_view prompt, std::string_view def, IOut& out) {
+    out << prompt;
+    if (!def.empty()) {
+        out << " [" << def << "]";
+    }
+    out << ": ";
 }
 
 

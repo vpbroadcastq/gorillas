@@ -17,14 +17,6 @@
 #include <thread>
 
 
-static void prompt_line(std::string_view prompt, std::string_view def, IOut& out) {
-    out << prompt;
-    if (!def.empty()) {
-        out << " [" << def << "]";
-    }
-    out << ": ";
-}
-
 
 static void victory_dance(GameState &gs, int winner) {
     Out out{std::ostreambuf_iterator<char>(std::cout)};
@@ -42,69 +34,44 @@ static void victory_dance(GameState &gs, int winner) {
 //
 static void play_match(GameState& gs, IRandom& rand) {
     Out out{std::ostreambuf_iterator<char>(std::cout)};
-    //int tosser = 2; // so the first toggle picks P1
+
     while (gs.p1.score < gs.to_win && gs.p2.score < gs.to_win) {
-        gs.state = State::NewRound;
         gs.wind = make_wind(gs, rand);
         place_gorillas(gs, rand);
-        
-        term::clear_screen(out);
-        draw_frame(gs, std::nullopt, "New round (press any key)", out);
-        std::cout.flush();
-        term::wait_any_key();
+        gs.SetState(State::NewRound);
+        {
+            std::unique_lock<std::mutex> term_data_lk(term::input_data_mtx);
+            term::input_data_cv.wait(term_data_lk);
+        }
 
         gs.player_hit.reset();
         while (!gs.player_hit) {
             // On the first pass, gs.current_player is empty, so player 1 is selected
             gs.current_player = (gs.current_player == 1) ? 2 : 1;
+            gs.last_hit_result.reset();
             gs.current_angle.reset();
             gs.current_velocity.reset();
-            gs.state = State::PlayerPromptAngle;
-
-            term::show_cursor(out);
-            std::cout << "\n"
-                      << ((gs.current_player == 1) ? gs.p1.name : gs.p2.name)
-                      << "'s turn.\n";
-            while (!gs.current_angle) {
-                prompt_line("Angle (degrees 0-180)", "45.0", out);
-                gs.current_angle = term::try_get_or(std::cin, 45.0);
-            }
-            gs.state = State::PlayerPromptVel;
-            while (!gs.current_velocity) {
-                prompt_line("Velocity", "60.0", out);
-                gs.current_velocity = term::try_get_or(std::cin, 60.0);
-            }
-            term::hide_cursor(out);
-
-            gs.state = State::PlayerThrowing;
-            int result = plot_shot(gs, *gs.current_player, *gs.current_angle, *gs.current_velocity);
-            gs.state = State::ThrowResult;
-            if (result == 0) {
-                term::clear_screen(out);
-                draw_frame(gs, std::nullopt, "Miss", out);
-                std::cout.flush();
-                std::this_thread::sleep_for(std::chrono::milliseconds(250));
-                continue;
+            gs.SetState(State::PromptAngleVelocity);
+            {
+                std::unique_lock<std::mutex> term_data_lk(term::input_data_mtx);
+                term::input_data_cv.wait(term_data_lk);
+                gs.current_angle = term::input_data_odb1;
+                gs.current_velocity = term::input_data_odb2;
+                term::input_data_odb1.reset();
+                term::input_data_odb2.reset();
             }
 
-            // Score update (BASIC: HITSELF gives point to opponent)
-            if (result == 3) {
-                gs.player_hit = *gs.current_player;
-                if (gs.current_player == 1) {
-                    gs.p2.score++;
-                } else {
-                    gs.p1.score++;
-                }
-                victory_dance(gs, 3 - *gs.current_player);
-            } else if (result == 1) {
-                gs.player_hit = 2;
-                gs.p1.score++;
-                victory_dance(gs, 1);
-            } else if (result == 2) {
+            gs.last_hit_result = plot_shot(gs, *gs.current_player, *gs.current_angle, *gs.current_velocity);
+            if (gs.last_hit_result == HitResult::HitPlayer1) {
                 gs.player_hit = 1;
                 gs.p2.score++;
-                victory_dance(gs, 2);
+                //victory_dance(gs, 3 - *gs.current_player);
+            } else if (gs.last_hit_result == HitResult::HitPlayer2) {
+                gs.player_hit = 2;
+                gs.p1.score++;
+                //victory_dance(gs, 1);
             }
+            gs.SetState(State::ThrowResult);
 
             std::this_thread::sleep_for(std::chrono::milliseconds(300));
         }
@@ -113,55 +80,73 @@ static void play_match(GameState& gs, IRandom& rand) {
 }
 
 int main() {
+    std::thread t(render);
+    t.detach();
+    // The render thread has to make it to its cv.wait before gs sends the first notification.  Obviously
+    // need a better fix for this.
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
     Out out{std::ostreambuf_iterator<char>(std::cout)};
-    auto [tw, th] = term::term_size();
-    
     Random rand;
     GameState gs;
-    gs.w = std::min(120, tw);
-    gs.h = std::min(40, th);
+    {
+        auto [tw, th] = term::term_size();
+        gs.w = std::min(120, tw);
+        gs.h = std::min(40, th);
+    }
+    gs.SetState(State::Welcome);
 
-    term::hide_cursor(out);
-    term::write_intro_screen(gs.w, out);
-    std::cout.flush();
-    term::wait_any_key();
+    // Wait for the UI thread to pass the user input back
+    {
+        std::unique_lock<std::mutex> term_data_lk(term::input_data_mtx);
+        term::input_data_cv.wait(term_data_lk);
+    }
 
-    term::show_cursor(out);
-    gs.state = State::PromptPlayer1;
-    prompt_line("Name of Player 1", "Player 1", out);
-    std::cout.flush();
-    gs.p1.name = term::get_or(std::cin, "Player 1");
+    // TODO
+    // The render thread should really collect all of this by itself (both names, pts2win, gravbity, etc)
+    // in one shot and pass it all back.  A form on a GUI would work this way.  The main game state does
+    // not need to intervene at all.
+    gs.SetState(State::PromptPlayer1);
+    {
+        std::unique_lock<std::mutex> term_data_lk(term::input_data_mtx);
+        term::input_data_cv.wait(term_data_lk);
+        gs.p1.name = term::input_data;
+        term::input_data.clear();
+    }
     if (gs.p1.name.size() > 10) {
         gs.p1.name.resize(10);
     }
-    gs.state = State::PromptPlayer2;
-    prompt_line("Name of Player 2", "Player 2", out);
-    std::cout.flush();
-    gs.p2.name = term::get_or(std::cin, "Player 2");
+
+    gs.SetState(State::PromptPlayer2);
+    {
+        std::unique_lock<std::mutex> term_data_lk(term::input_data_mtx);
+        term::input_data_cv.wait(term_data_lk);
+        gs.p2.name = term::input_data;
+        term::input_data.clear();
+    }
     if (gs.p2.name.size() > 10) {
         gs.p2.name.resize(10);
     }
 
-    gs.state = State::PromptPtsToWin;
-    std::optional<int> pts_to_win;
-    while (!pts_to_win) {
-        prompt_line("Play to how many total points", "3", out);
-        pts_to_win = term::try_get_or(std::cin, 3);
+    gs.SetState(State::PromptPtsToWin);
+    {
+        std::unique_lock<std::mutex> term_data_lk(term::input_data_mtx);
+        term::input_data_cv.wait(term_data_lk);
+        gs.to_win = *term::input_data_oint;
+        term::input_data.clear();
     }
-    gs.to_win = *pts_to_win;
 
-    gs.state = State::PromptGravity;
-    std::optional<double> gravity;
-    while (!gravity) {
-        prompt_line("Gravity in meters/sec^2 (Earth=9.8)", "9.8", out);
-        gravity = term::try_get_or(std::cin, 9.8);
+    gs.SetState(State::PromptGravity);
+    {
+        std::unique_lock<std::mutex> term_data_lk(term::input_data_mtx);
+        term::input_data_cv.wait(term_data_lk);
+        gs.gravity = *term::input_data_odb1;
+        term::input_data.clear();
     }
-    gs.gravity = *gravity;
 
     gs.p1.score = 0;
     gs.p2.score = 0;
 
-    term::hide_cursor(out);
     gs.city = make_city(gs, rand);  // TODO:  I'm not making a new city each round???
     play_match(gs, rand);
 

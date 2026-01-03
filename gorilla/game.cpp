@@ -9,6 +9,147 @@
 
 
 
+GameState GameState::shared_;
+std::mutex GameState::shared_gs_mtx_;
+std::condition_variable GameState::cv_;
+
+
+void render() {
+    while (true) {
+        // Is there a race at the start of each loop iteration?  What if gs calls notify_all() before this thread
+        // acquires the lock and/or calls wait()?
+        std::unique_lock<std::mutex> lk(GameState::shared_gs_mtx_);
+        GameState::cv_.wait(lk);  // Unlocks and waits
+        GameState gs = GameState::shared_;
+        lk.unlock();
+        // A notification on the condition_variable means that GameState::state_ has been updated
+        // or that some other notification has been delibrately sent.  Need this alternate notification
+        // mechanism because changing the banana position will not alter the GameState.
+
+        if (gs.state == State::Welcome) {
+            std::unique_lock<std::mutex> term_lk(term::term_mtx);
+
+            Out out{std::ostreambuf_iterator<char>(std::cout)};
+            term::hide_cursor(out);
+            term::write_intro_screen(gs.w, out);
+            std::cout.flush();
+            term::wait_any_key();
+            term::show_cursor(out);
+            term::input_data_cv.notify_all();
+        } else if (gs.state == State::PromptPlayer1) {
+            std::unique_lock<std::mutex> term_lk(term::term_mtx);
+
+            Out out{std::ostreambuf_iterator<char>(std::cout)};
+            term::prompt_line("Name of Player 1", "Player 1", out);
+            std::cout.flush();
+            std::unique_lock<std::mutex> input_lk(term::input_data_mtx);
+            term::input_data = term::get_or(std::cin, "Player 1");
+            term::input_data_cv.notify_all();
+        } else if (gs.state == State::PromptPlayer2) {
+            std::unique_lock<std::mutex> term_lk(term::term_mtx);
+
+            Out out{std::ostreambuf_iterator<char>(std::cout)};
+            term::prompt_line("Name of Player 2", "Player 2", out);
+            std::cout.flush();
+            std::unique_lock<std::mutex> input_lk(term::input_data_mtx);
+            term::input_data = term::get_or(std::cin, "Player 2");
+            term::hide_cursor(out);
+            std::cout.flush();
+            term::input_data_cv.notify_all();
+        } else if (gs.state == State::PromptPtsToWin) {
+            std::unique_lock<std::mutex> term_lk(term::term_mtx);
+
+            Out out{std::ostreambuf_iterator<char>(std::cout)};
+            std::unique_lock<std::mutex> input_lk(term::input_data_mtx);
+            while (!term::input_data_oint) {
+                term::prompt_line("Play to how many total points", "3", out);
+                std::cout.flush();
+                term::input_data_oint = term::try_get_or(std::cin, 3);
+            }
+            term::input_data_cv.notify_all();
+        } else if (gs.state == State::PromptGravity) {
+            std::unique_lock<std::mutex> term_lk(term::term_mtx);
+
+            Out out{std::ostreambuf_iterator<char>(std::cout)};
+            std::unique_lock<std::mutex> input_lk(term::input_data_mtx);
+            while (!term::input_data_odb1) {
+                term::prompt_line("Gravity in meters/sec^2 (Earth=9.8)", "9.8", out);
+                std::cout.flush();
+                term::input_data_odb1 = term::try_get_or(std::cin, 9.8);
+            }
+            term::input_data_cv.notify_all();
+        } else if (gs.state == State::NewRound) {
+            std::unique_lock<std::mutex> term_lk(term::term_mtx);
+
+            Out out{std::ostreambuf_iterator<char>(std::cout)};
+            term::clear_screen(out);
+            draw_frame(gs, std::nullopt, "New round (press any key)", out);
+            std::cout.flush();
+            term::wait_any_key();
+            term::input_data_cv.notify_all();
+        } else if (gs.state == State::PromptAngleVelocity) {
+            std::unique_lock<std::mutex> term_lk(term::term_mtx);
+
+            Out out{std::ostreambuf_iterator<char>(std::cout)};
+            term::show_cursor(out);
+            out << "\n"
+                << ((gs.current_player == 1) ? gs.p1.name : gs.p2.name)
+                << "'s turn.\n";
+            std::unique_lock<std::mutex> input_lk(term::input_data_mtx);
+            term::input_data_odb1.reset();
+            term::input_data_odb2.reset();
+            while (!term::input_data_odb1) {
+                term::prompt_line("Angle (degrees 0-180)", "45.0", out);
+                std::cout.flush();
+                term::input_data_odb1 = term::try_get_or(std::cin, 45.0);
+            }
+            while (!term::input_data_odb2) {
+                term::prompt_line("Velocity", "60.0", out);
+                std::cout.flush();
+                term::input_data_odb2 = term::try_get_or(std::cin, 60.0);
+            }
+            term::hide_cursor(out);
+            std::cout.flush();
+            term::input_data_cv.notify_all();
+        } else if (gs.state == State::PlayerThrowing) {
+            std::unique_lock<std::mutex> term_lk(term::term_mtx);
+            Out out{std::ostreambuf_iterator<char>(std::cout)};
+            
+            term::clear_screen(out);
+            draw_frame(gs, *gs.banana_pos, gs.current_player == 1 ? "P1 throwing" : "P2 throwing", out);
+            std::cout.flush();
+            //std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            //std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        } else if (gs.state == State::ThrowResult) {
+            std::unique_lock<std::mutex> term_lk(term::term_mtx);
+
+            Out out{std::ostreambuf_iterator<char>(std::cout)};
+            term::clear_screen(out);
+            if (gs.last_hit_result == HitResult::HitPlayer1 || gs.last_hit_result == HitResult::HitPlayer2) {
+                const char* msg = (gs.player_hit == 1) ? "P1 hit!" : "P2 hit!";
+                draw_frame(gs, std::nullopt, msg, out);
+            } else if (gs.last_hit_result == HitResult::Offscreen) {
+                draw_frame(gs, std::nullopt, "Miss (offscreen)", out);
+            } else if (gs.last_hit_result == HitResult::HitBuilding) {
+                draw_frame(gs, std::nullopt, "Hit building", out);
+            } else {
+                draw_frame(gs, std::nullopt, "????????", out);
+            }
+            std::cout.flush();
+        } else if (gs.state == State::GameOver) {
+            std::unique_lock<std::mutex> term_lk(term::term_mtx);
+
+            Out out{std::ostreambuf_iterator<char>(std::cout)};
+            term::clear_screen(out);
+            std::string msg = (gs.p1.score >= gs.to_win) ? "P1 wins the match!" : "P2 wins the match!";
+            draw_frame(gs, std::nullopt, msg, out);
+            std::cout.flush();
+            break;
+        }
+    } // while (true)
+}
+
+
 
 City make_city(const GameState& gs, IRandom& rand) {
     City city;
@@ -259,7 +400,7 @@ vec get_initial_scaled_velocity(double angle_deg, double velocity) {
     return vec{.x=vx0, .y=vy0};
 }
 
-int plot_shot(GameState& gs, int shooter, double angle_deg, double velocity) {
+HitResult plot_shot(GameState& gs, int shooter, double angle_deg, double velocity) {
     if (shooter == 2) {
         angle_deg = 180.0 - angle_deg;
     }
@@ -282,39 +423,29 @@ int plot_shot(GameState& gs, int shooter, double angle_deg, double velocity) {
 
     const double dt = 0.12;
 
-    Out out{std::ostreambuf_iterator<char>(std::cout)};
     for (int steps = 0; steps < 2000; ++steps) {
         gs.banana_pos = traj.step(dt);
+        gs.SetState(State::PlayerThrowing);  // TODO:  Very wasteful; lots of copying here
 
         if (gs.banana_pos->x < 0 || gs.banana_pos->x >= gs.w || gs.banana_pos->y < 0 || gs.banana_pos->y >= gs.h - 1) {
-            term::clear_screen(out);
-            draw_frame(gs, std::nullopt, "Miss (offscreen)", out);
-            std::cout.flush();
-            std::this_thread::sleep_for(std::chrono::milliseconds(250));
-            return 0;
+            return HitResult::Offscreen;
         }
 
         if (gs.city.is_solid(gs.banana_pos->x, gs.banana_pos->y)) {
-            term::clear_screen(out);
-            draw_frame(gs, *gs.banana_pos, "Hit building", out);
-            std::cout.flush();
-            std::this_thread::sleep_for(std::chrono::milliseconds(150));
-            return 0;
+            return HitResult::HitBuilding;
         }
 
         if (rect_hit(*gs.banana_pos, gs.p1.pos, 2, 2)) {
-            return 1;
+            return HitResult::HitPlayer1;
         }
         if (rect_hit(*gs.banana_pos, gs.p2.pos, 2, 2)) {
-            return 2;
+            return HitResult::HitPlayer2;
         }
-        term::clear_screen(out);
-        draw_frame(gs, *gs.banana_pos, shooter == 1 ? "P1 throwing" : "P2 throwing", out);
-        std::cout.flush();
+
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
 
-    return 0;
+    return HitResult::Offscreen;
 }
 
 
