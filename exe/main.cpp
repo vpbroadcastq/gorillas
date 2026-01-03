@@ -80,11 +80,11 @@ static void play_match(GameState& gs, IRandom& rand) {
 }
 
 int main() {
-    std::thread t(render);
+    std::thread t(io_thread);
     t.detach();
     // The render thread has to make it to its cv.wait before gs sends the first notification.  Obviously
     // need a better fix for this.
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    //std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     Out out{std::ostreambuf_iterator<char>(std::cout)};
     Random rand;

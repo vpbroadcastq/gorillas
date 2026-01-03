@@ -87,7 +87,10 @@ struct GameState {
 
     State state {State::Initializing};
 
+    uint64_t version_ {0};
+
     State SetState(State s) {
+        ++version_;
         state = s;
         {
             std::unique_lock<std::mutex> lock(GameState::shared_gs_mtx_);
@@ -102,7 +105,7 @@ struct GameState {
     static std::condition_variable cv_;
 };
 
-void render();
+void io_thread();
 
 int make_wind(const GameState& gs, IRandom& rand);
 void place_gorillas(GameState& gs, IRandom& rand);

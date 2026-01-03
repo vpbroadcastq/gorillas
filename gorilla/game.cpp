@@ -14,17 +14,17 @@ std::mutex GameState::shared_gs_mtx_;
 std::condition_variable GameState::cv_;
 
 
-void render() {
+void io_thread() {
+    uint64_t last_version_seen {0};
+    auto is_new_version = [&last_version_seen] {
+        return GameState::shared_.version_ > last_version_seen;
+    };
     while (true) {
-        // Is there a race at the start of each loop iteration?  What if gs calls notify_all() before this thread
-        // acquires the lock and/or calls wait()?
         std::unique_lock<std::mutex> lk(GameState::shared_gs_mtx_);
-        GameState::cv_.wait(lk);  // Unlocks and waits
+        GameState::cv_.wait(lk, is_new_version);
         GameState gs = GameState::shared_;
         lk.unlock();
-        // A notification on the condition_variable means that GameState::state_ has been updated
-        // or that some other notification has been delibrately sent.  Need this alternate notification
-        // mechanism because changing the banana position will not alter the GameState.
+        last_version_seen = gs.version_;
 
         if (gs.state == State::Welcome) {
             std::unique_lock<std::mutex> term_lk(term::term_mtx);
