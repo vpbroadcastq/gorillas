@@ -19,14 +19,6 @@ namespace term {
 
 std::mutex term_mtx; // Access to cin/cout
 
-std::mutex input_data_mtx; // Protects the string below
-std::string input_data; // Mechanism for render thread to pass terminal input back to main thread
-std::optional<int> input_data_oint;
-std::optional<double> input_data_odb1;
-std::optional<double> input_data_odb2;
-std::condition_variable input_data_cv; // Notifies main thread of new input available
-
-
 RawMode::RawMode() {
 #if defined(__unix__) || defined(__APPLE__)
     if (isatty(STDIN_FILENO) == 0) {

@@ -9,6 +9,7 @@
 
 
 
+// TODO:  Shouldn't be global like this; should be passed around
 GameState GameState::shared_;
 std::mutex GameState::shared_gs_mtx_;
 std::condition_variable GameState::cv_;
@@ -41,7 +42,6 @@ void io_thread(UserInputRequest* user_input_request) {
             std::get<AnyKeyRq>(rq).p->set_value(' '); // Dummy value; the key the user pressed doesn't matter
             term::show_cursor(out);
             std::cout.flush();            
-            //term::input_data_cv.notify_all();
         } else if (gs.state == State::PromptNamesGravPts) {
             std::unique_lock<std::mutex> term_lk(term::term_mtx);
 
@@ -93,9 +93,6 @@ void io_thread(UserInputRequest* user_input_request) {
             std::cout.flush();
             term::wait_any_key();
             std::get<AnyKeyRq>(rq).p->set_value(' '); // Dummy value; the key the user pressed doesn't matter
-            
-            //term::wait_any_key();
-            //term::input_data_cv.notify_all();
         } else if (gs.state == State::PromptAngleVelocity) {
             std::unique_lock<std::mutex> term_lk(term::term_mtx);
 
@@ -109,9 +106,7 @@ void io_thread(UserInputRequest* user_input_request) {
             out << "\n"
                 << ((gs.current_player == 1) ? gs.p1.name : gs.p2.name)
                 << "'s turn.\n";
-            /*std::unique_lock<std::mutex> input_lk(term::input_data_mtx);
-            term::input_data_odb1.reset();
-            term::input_data_odb2.reset();*/
+
             std::optional<double> angle {};
             while (!angle) {
                 term::prompt_line("Angle (degrees 0-180)", "45.0", out);
@@ -124,15 +119,12 @@ void io_thread(UserInputRequest* user_input_request) {
                 std::cout.flush();
                 velocity = term::try_get_or(std::cin, 60.0);
             }
-            
+
             AngleVel av{
                 .angle = *angle,
                 .velocity = *velocity
             };
             std::get<AngleVelRq>(rq).p->set_value(av);
-            //term::hide_cursor(out);
-            //std::cout.flush();
-            //term::input_data_cv.notify_all();
         } else if (gs.state == State::PlayerThrowing) {
             std::unique_lock<std::mutex> term_lk(term::term_mtx);
             Out out{std::ostreambuf_iterator<char>(std::cout)};
