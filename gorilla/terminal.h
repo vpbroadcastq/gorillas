@@ -22,6 +22,7 @@ extern std::optional<double> input_data_odb1;
 extern std::optional<double> input_data_odb2;
 extern std::condition_variable input_data_cv; // Notifies main thread of new input available
 
+
 // RAII type to set terminal state to "raw" mode and restore the initial state on destruction
 class RawMode {
 #if defined(__unix__) || defined(__APPLE__)

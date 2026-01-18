@@ -14,7 +14,7 @@ std::mutex GameState::shared_gs_mtx_;
 std::condition_variable GameState::cv_;
 
 
-void io_thread() {
+void io_thread(UserInputRequest* user_input_request) {
     uint64_t last_version_seen {0};
     auto is_new_version = [&last_version_seen] {
         return GameState::shared_.version_ > last_version_seen;
@@ -33,84 +33,106 @@ void io_thread() {
             term::hide_cursor(out);
             term::write_intro_screen(gs.w, out);
             std::cout.flush();
+            DataRq rq = user_input_request->WaitForRequest();
+            if (!std::holds_alternative<AnyKeyRq>(rq)) {
+                std::abort();
+            }
             term::wait_any_key();
+            std::get<AnyKeyRq>(rq).p->set_value(' '); // Dummy value; the key the user pressed doesn't matter
             term::show_cursor(out);
-            term::input_data_cv.notify_all();
-        } else if (gs.state == State::PromptPlayer1) {
+            std::cout.flush();            
+            //term::input_data_cv.notify_all();
+        } else if (gs.state == State::PromptNamesGravPts) {
             std::unique_lock<std::mutex> term_lk(term::term_mtx);
 
             Out out{std::ostreambuf_iterator<char>(std::cout)};
+            DataRq rq = user_input_request->WaitForRequest();
+            if (!std::holds_alternative<NamesGravPtsRq>(rq)) {
+                std::abort();
+            }
+
             term::prompt_line("Name of Player 1", "Player 1", out);
             std::cout.flush();
-            std::unique_lock<std::mutex> input_lk(term::input_data_mtx);
-            term::input_data = term::get_or(std::cin, "Player 1");
-            term::input_data_cv.notify_all();
-        } else if (gs.state == State::PromptPlayer2) {
-            std::unique_lock<std::mutex> term_lk(term::term_mtx);
-
-            Out out{std::ostreambuf_iterator<char>(std::cout)};
+            std::string p1_name = term::get_or(std::cin, "Player 1");
             term::prompt_line("Name of Player 2", "Player 2", out);
             std::cout.flush();
-            std::unique_lock<std::mutex> input_lk(term::input_data_mtx);
-            term::input_data = term::get_or(std::cin, "Player 2");
-            term::hide_cursor(out);
-            std::cout.flush();
-            term::input_data_cv.notify_all();
-        } else if (gs.state == State::PromptPtsToWin) {
-            std::unique_lock<std::mutex> term_lk(term::term_mtx);
+            std::string p2_name = term::get_or(std::cin, "Player 2");
 
-            Out out{std::ostreambuf_iterator<char>(std::cout)};
-            std::unique_lock<std::mutex> input_lk(term::input_data_mtx);
-            while (!term::input_data_oint) {
+            std::optional<int> pts;
+            while (!pts) {
                 term::prompt_line("Play to how many total points", "3", out);
                 std::cout.flush();
-                term::input_data_oint = term::try_get_or(std::cin, 3);
+                pts = term::try_get_or(std::cin, 3);
             }
-            term::input_data_cv.notify_all();
-        } else if (gs.state == State::PromptGravity) {
-            std::unique_lock<std::mutex> term_lk(term::term_mtx);
 
-            Out out{std::ostreambuf_iterator<char>(std::cout)};
-            std::unique_lock<std::mutex> input_lk(term::input_data_mtx);
-            while (!term::input_data_odb1) {
+            std::optional<double> gravity;
+            while (!gravity) {
                 term::prompt_line("Gravity in meters/sec^2 (Earth=9.8)", "9.8", out);
                 std::cout.flush();
-                term::input_data_odb1 = term::try_get_or(std::cin, 9.8);
+                gravity = term::try_get_or(std::cin, 9.8);
             }
-            term::input_data_cv.notify_all();
+
+            NamesGravPts ngp{
+                .player1_name = std::move(p1_name),
+                .player2_name = std::move(p2_name),
+                .gravity = *gravity,
+                .pts_to_win = *pts
+            };
+            std::get<NamesGravPtsRq>(rq).p->set_value(std::move(ngp));
         } else if (gs.state == State::NewRound) {
             std::unique_lock<std::mutex> term_lk(term::term_mtx);
 
             Out out{std::ostreambuf_iterator<char>(std::cout)};
+            DataRq rq = user_input_request->WaitForRequest();
+            if (!std::holds_alternative<AnyKeyRq>(rq)) {
+                std::abort();
+            }
+            
             term::clear_screen(out);
             draw_frame(gs, std::nullopt, "New round (press any key)", out);
             std::cout.flush();
             term::wait_any_key();
-            term::input_data_cv.notify_all();
+            std::get<AnyKeyRq>(rq).p->set_value(' '); // Dummy value; the key the user pressed doesn't matter
+            
+            //term::wait_any_key();
+            //term::input_data_cv.notify_all();
         } else if (gs.state == State::PromptAngleVelocity) {
             std::unique_lock<std::mutex> term_lk(term::term_mtx);
+
+            DataRq rq = user_input_request->WaitForRequest();
+            if (!std::holds_alternative<AngleVelRq>(rq)) {
+                std::abort();
+            }
 
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             term::show_cursor(out);
             out << "\n"
                 << ((gs.current_player == 1) ? gs.p1.name : gs.p2.name)
                 << "'s turn.\n";
-            std::unique_lock<std::mutex> input_lk(term::input_data_mtx);
+            /*std::unique_lock<std::mutex> input_lk(term::input_data_mtx);
             term::input_data_odb1.reset();
-            term::input_data_odb2.reset();
-            while (!term::input_data_odb1) {
+            term::input_data_odb2.reset();*/
+            std::optional<double> angle {};
+            while (!angle) {
                 term::prompt_line("Angle (degrees 0-180)", "45.0", out);
                 std::cout.flush();
-                term::input_data_odb1 = term::try_get_or(std::cin, 45.0);
+                angle = term::try_get_or(std::cin, 45.0);
             }
-            while (!term::input_data_odb2) {
+            std::optional<double> velocity {};
+            while (!velocity) {
                 term::prompt_line("Velocity", "60.0", out);
                 std::cout.flush();
-                term::input_data_odb2 = term::try_get_or(std::cin, 60.0);
+                velocity = term::try_get_or(std::cin, 60.0);
             }
-            term::hide_cursor(out);
-            std::cout.flush();
-            term::input_data_cv.notify_all();
+            
+            AngleVel av{
+                .angle = *angle,
+                .velocity = *velocity
+            };
+            std::get<AngleVelRq>(rq).p->set_value(av);
+            //term::hide_cursor(out);
+            //std::cout.flush();
+            //term::input_data_cv.notify_all();
         } else if (gs.state == State::PlayerThrowing) {
             std::unique_lock<std::mutex> term_lk(term::term_mtx);
             Out out{std::ostreambuf_iterator<char>(std::cout)};
@@ -118,8 +140,6 @@ void io_thread() {
             term::clear_screen(out);
             draw_frame(gs, *gs.banana_pos, gs.current_player == 1 ? "P1 throwing" : "P2 throwing", out);
             std::cout.flush();
-            //std::this_thread::sleep_for(std::chrono::milliseconds(20));
-            //std::this_thread::sleep_for(std::chrono::milliseconds(250));
         } else if (gs.state == State::ThrowResult) {
             std::unique_lock<std::mutex> term_lk(term::term_mtx);
 
@@ -141,10 +161,19 @@ void io_thread() {
 
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             term::clear_screen(out);
-            std::string msg = (gs.p1.score >= gs.to_win) ? "P1 wins the match!" : "P2 wins the match!";
-            draw_frame(gs, std::nullopt, msg, out);
+            std::cout << "GAME OVER!\n\n";
+            std::cout << gs.p1.name << ": " << gs.p1.score << "\n";
+            std::cout << gs.p2.name << ": " << gs.p2.score << "\n\n";
+            std::cout << "Press Enter to exit.\n";
             std::cout.flush();
-            break;
+            DataRq rq = user_input_request->WaitForRequest();
+            if (!std::holds_alternative<AnyKeyRq>(rq)) {
+                std::abort();
+            }
+            term::wait_any_key();
+            std::get<AnyKeyRq>(rq).p->set_value(' '); // Dummy value; the key the user pressed doesn't matter
+
+            break;  // io thread exits
         }
     } // while (true)
 }

@@ -4,6 +4,9 @@
 #include <vector>
 #include <string>
 #include <optional>
+#include <future>
+#include <variant>
+#include <queue>
 #include "utils.h"
 
 struct Point {
@@ -53,15 +56,62 @@ enum class HitResult {
 enum class State {
     Initializing,
     Welcome,
-    PromptPlayer1,
-    PromptPlayer2,
-    PromptPtsToWin,
-    PromptGravity,
+    PromptNamesGravPts,
     NewRound,  // "press any key to start"
     PromptAngleVelocity,
     PlayerThrowing,  // Throw in progress (banana in flight)
     ThrowResult,  // The result of the throw is known (victory_dance(), "miss", whatever)
     GameOver,
+};
+
+struct NamesGravPts {
+    std::string player1_name;
+    std::string player2_name;
+    std::optional<double> gravity;
+    std::optional<int> pts_to_win;
+};
+struct AngleVel {
+    std::optional<double> angle;
+    std::optional<double> velocity;
+};
+
+template<typename T>
+struct Rq {
+    std::shared_ptr<std::promise<T>> p;
+};
+
+using AnyKeyRq = Rq<char>;
+using NamesGravPtsRq = Rq<NamesGravPts>;
+using AngleVelRq = Rq<AngleVel>;
+
+using DataRq = std::variant<AnyKeyRq,NamesGravPtsRq,AngleVelRq>;
+
+class UserInputRequest {
+    std::queue<DataRq> q_;
+    std::mutex mtx_;
+    std::condition_variable cv_;
+
+public:
+    // ex:  NamesGravPts ngp = RequestAndWait<NamesGravPts>()
+    template<typename T>
+    T RequestAndWait() {
+        Rq<T> rq {std::make_shared<std::promise<T>>()};
+        std::future<T> f = rq.p->get_future();
+        {
+            std::unique_lock<std::mutex> lk(mtx_);
+            q_.emplace(std::move(rq));
+        }
+        cv_.notify_all();
+        return f.get();
+    }
+
+    DataRq WaitForRequest() {
+        std::unique_lock<std::mutex> lk(mtx_);
+        cv_.wait(lk, [this]{ return !q_.empty(); });
+        DataRq rq = std::move(q_.front());
+        q_.pop();
+        return rq;
+    }
 };
 
 // Note that GameState does not hold the city?
@@ -105,7 +155,8 @@ struct GameState {
     static std::condition_variable cv_;
 };
 
-void io_thread();
+
+void io_thread(UserInputRequest* user_input_request);
 
 int make_wind(const GameState& gs, IRandom& rand);
 void place_gorillas(GameState& gs, IRandom& rand);
@@ -119,13 +170,9 @@ bool rect_hit(Point p, Point tl, int w, int h);
 // Gets the initial velocity vector for a given angle/velocity SCALED FOR THE TERMINAL
 vec get_initial_velocity(double angle_deg, double velocity);
 
-// Computes banana trajectory and draws it.
+// Computes banana trajectory
 // Decides if there has been a collision.
-// TODO:  Separate out the drawing from the physics.  This should just return the trajectory and perhaps
-// the hit result.
-// Returns: 0 miss, 1 hit P1, 2 hit P2, 3 hit self
 HitResult plot_shot(GameState& gs, int shooter, double angle_deg, double velocity);
-
 
 
 

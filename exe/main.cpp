@@ -17,8 +17,12 @@
 #include <thread>
 
 
+//
+// TODO:  Finish transition to UserInputRequest
+// TODO:  Something better for the io thread than just some random free function
+//
 
-static void victory_dance(GameState &gs, int winner) {
+static void victory_dance(GameState& gs, int winner) {
     Out out{std::ostreambuf_iterator<char>(std::cout)};
     for (int i = 0; i < 6; ++i) {
         term::clear_screen(out);
@@ -32,7 +36,7 @@ static void victory_dance(GameState &gs, int winner) {
 //
 // Main gamne loop
 //
-static void play_match(GameState& gs, IRandom& rand) {
+static void play_match(GameState& gs, IRandom& rand, UserInputRequest& user_input_request) {
     Out out{std::ostreambuf_iterator<char>(std::cout)};
 
     while (gs.p1.score < gs.to_win && gs.p2.score < gs.to_win) {
@@ -40,8 +44,7 @@ static void play_match(GameState& gs, IRandom& rand) {
         place_gorillas(gs, rand);
         gs.SetState(State::NewRound);
         {
-            std::unique_lock<std::mutex> term_data_lk(term::input_data_mtx);
-            term::input_data_cv.wait(term_data_lk);
+            char c = user_input_request.RequestAndWait<char>();
         }
 
         gs.player_hit.reset();
@@ -53,12 +56,9 @@ static void play_match(GameState& gs, IRandom& rand) {
             gs.current_velocity.reset();
             gs.SetState(State::PromptAngleVelocity);
             {
-                std::unique_lock<std::mutex> term_data_lk(term::input_data_mtx);
-                term::input_data_cv.wait(term_data_lk);
-                gs.current_angle = term::input_data_odb1;
-                gs.current_velocity = term::input_data_odb2;
-                term::input_data_odb1.reset();
-                term::input_data_odb2.reset();
+                AngleVel av = user_input_request.RequestAndWait<AngleVel>();
+                gs.current_angle = av.angle;
+                gs.current_velocity = av.velocity;
             }
 
             gs.last_hit_result = plot_shot(gs, *gs.current_player, *gs.current_angle, *gs.current_velocity);
@@ -76,15 +76,12 @@ static void play_match(GameState& gs, IRandom& rand) {
             std::this_thread::sleep_for(std::chrono::milliseconds(300));
         }
     }
-    gs.state = State::GameOver;
 }
 
 int main() {
-    std::thread t(io_thread);
+    UserInputRequest user_input_request;
+    std::thread t(io_thread, &user_input_request);
     t.detach();
-    // The render thread has to make it to its cv.wait before gs sends the first notification.  Obviously
-    // need a better fix for this.
-    //std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     Out out{std::ostreambuf_iterator<char>(std::cout)};
     Random rand;
@@ -95,73 +92,30 @@ int main() {
         gs.h = std::min(40, th);
     }
     gs.SetState(State::Welcome);
-
-    // Wait for the UI thread to pass the user input back
     {
-        std::unique_lock<std::mutex> term_data_lk(term::input_data_mtx);
-        term::input_data_cv.wait(term_data_lk);
+        char c = user_input_request.RequestAndWait<char>();
     }
 
-    // TODO
-    // The render thread should really collect all of this by itself (both names, pts2win, gravbity, etc)
-    // in one shot and pass it all back.  A form on a GUI would work this way.  The main game state does
-    // not need to intervene at all.
-    gs.SetState(State::PromptPlayer1);
-    {
-        std::unique_lock<std::mutex> term_data_lk(term::input_data_mtx);
-        term::input_data_cv.wait(term_data_lk);
-        gs.p1.name = term::input_data;
-        term::input_data.clear();
-    }
-    if (gs.p1.name.size() > 10) {
-        gs.p1.name.resize(10);
-    }
-
-    gs.SetState(State::PromptPlayer2);
-    {
-        std::unique_lock<std::mutex> term_data_lk(term::input_data_mtx);
-        term::input_data_cv.wait(term_data_lk);
-        gs.p2.name = term::input_data;
-        term::input_data.clear();
-    }
-    if (gs.p2.name.size() > 10) {
-        gs.p2.name.resize(10);
-    }
-
-    gs.SetState(State::PromptPtsToWin);
-    {
-        std::unique_lock<std::mutex> term_data_lk(term::input_data_mtx);
-        term::input_data_cv.wait(term_data_lk);
-        gs.to_win = *term::input_data_oint;
-        term::input_data.clear();
-    }
-
-    gs.SetState(State::PromptGravity);
-    {
-        std::unique_lock<std::mutex> term_data_lk(term::input_data_mtx);
-        term::input_data_cv.wait(term_data_lk);
-        gs.gravity = *term::input_data_odb1;
-        term::input_data.clear();
-    }
+    gs.SetState(State::PromptNamesGravPts);
+    NamesGravPts ngp = user_input_request.RequestAndWait<NamesGravPts>();
+    gs.p1.name = std::move(ngp.player1_name);
+    gs.p2.name = std::move(ngp.player2_name);
+    gs.to_win = *ngp.pts_to_win; // TODO:  Why optional?
+    gs.gravity = *ngp.gravity; // TODO:  Why optional?
 
     gs.p1.score = 0;
     gs.p2.score = 0;
 
     gs.city = make_city(gs, rand);  // TODO:  I'm not making a new city each round???
-    play_match(gs, rand);
+    play_match(gs, rand, user_input_request);
 
-    term::show_cursor(out);
-    term::clear_screen(out);
-    std::cout << "GAME OVER!\n\n";
-    std::cout << gs.p1.name << ": " << gs.p1.score << "\n";
-    std::cout << gs.p2.name << ": " << gs.p2.score << "\n\n";
-    std::cout << "Press Enter to exit.\n";
-    std::cout.flush();
-    std::string dummy;
-    std::getline(std::cin, dummy);
+    gs.SetState(State::GameOver);
+    {
+        char c = user_input_request.RequestAndWait<char>();
+    }
 
-    term::show_cursor(out);
-    std::cout.flush();
     return 0;
 }
+
+
 
