@@ -9,6 +9,8 @@
 #include <queue>
 #include "utils.h"
 
+// TODO:  This is the header that frontend's are going to #include; i should call it gorilla.h
+
 struct Point {
     int x {};
     int y {};
@@ -170,27 +172,10 @@ struct GameState {
 //
 // The main game loop
 //
+// Ideally, should be solely responsible for advancing the GameState.  The frontend should simply
+// read GameState and respond to UserInputRequests.
 void play_match(GameState& gs, IRandom& rand, UserInputRequest& user_input_request);
 
-int make_wind(const GameState& gs, IRandom& rand);
-void place_gorillas(GameState& gs, IRandom& rand);
-City make_city(const GameState& gs, IRandom& rand);
-
-// Draws the full screen
-void draw_frame(const GameState& gs, std::optional<Point> banana, std::string_view msg, IOut& out);
-
-// True if the point p is inside the rectangle defined by Point tl, int w, int h.  The parameter tl
-// gives the coordinates of the top left of the rectangle
-bool rect_hit(Point p, Point tl, int w, int h);
-
-// Gets the initial velocity vector for a given angle/velocity SCALED FOR THE TERMINAL
-Vec get_initial_velocity(double angle_deg, double velocity);
-
-
-// Computes banana trajectory
-// Decides if there has been a collision.
-// Advances the game state
-HitResult plot_shot(GameState& gs, int shooter, double angle_deg, double velocity);
 
 
 

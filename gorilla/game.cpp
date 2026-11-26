@@ -1,5 +1,6 @@
 #include "game.h"
 
+#include "private.h"
 #include "terminal.h"
 #include "utils.h"
 #include <algorithm>
@@ -10,7 +11,7 @@
 
 
 
-// TODO:  Shouldn't be global like this; should be passed around
+// TODO:  Shouldn't be global like this; should be passed around with the GameState object
 GameState GameState::shared_;
 std::mutex GameState::shared_gs_mtx_;
 std::condition_variable GameState::cv_;
@@ -26,6 +27,7 @@ void play_match(GameState& gs, IRandom& rand, UserInputRequest& user_input_reque
     Out out{std::ostreambuf_iterator<char>(std::cout)};
 
     while (gs.p1.score < gs.to_win && gs.p2.score < gs.to_win) {
+        gs.city = make_city(gs, rand);
         gs.wind = make_wind(gs, rand);
         place_gorillas(gs, rand);
         gs.SetState(State::NewRound);
@@ -193,70 +195,6 @@ void place_gorillas(GameState& gs, IRandom& rand) {
     place(gs.p2, right_idx);
 }
 
-// Draws the full screen
-void draw_frame(const GameState& gs, std::optional<Point> banana, std::string_view msg, IOut& out) {
-    // TODO:  Could this be done with a single allocation?  mdspan?
-    std::vector<std::string> buf(gs.h, std::string(gs.w, ' '));
-
-    // Buildings
-    for (int x = 0; x < gs.city.w; ++x) {
-        int t = gs.city.building_top[x];
-        for (int y = t; y <= gs.city.ground_y; ++y) {
-            buf[y][x] = '#';
-        }
-    }
-
-    // Gorillas
-    // TODO:  Explicit captures
-    auto draw_g = [&](const Player &p) {
-        int x = p.pos.x, y = p.pos.y;
-        if (y >= 0 && y < gs.h && x >= 0 && x < gs.w) {
-            buf[y][x] = 'G';
-        }
-        if (y >= 0 && y < gs.h && x + 1 >= 0 && x + 1 < gs.w) {
-            buf[y][x + 1] = 'G';
-        }
-        if (y + 1 >= 0 && y + 1 < gs.h && x >= 0 && x < gs.w) {
-            buf[y + 1][x] = 'G';
-        }
-    };
-    draw_g(gs.p1);
-    draw_g(gs.p2);
-
-    // Banana
-    if (banana) {
-        auto [bx, by] = *banana;
-        if (by >= 0 && by < gs.h && bx >= 0 && bx < gs.w) {
-            buf[by][bx] = 'o';
-        }
-    }
-
-    // UI row
-    // TODO:  std::format?
-    std::string ui;
-    ui += gs.p1.name + " " + std::to_string(gs.p1.score);
-    ui += "  |  ";
-    ui += gs.p2.name + " " + std::to_string(gs.p2.score);
-    ui += "  |  wind=" + std::to_string((int)gs.wind);
-    ui += "  |  g=" + std::to_string(gs.gravity);
-    if (!msg.empty()) {
-        ui += "  |  " + std::string(msg);
-    }
-    if ((int)ui.size() > gs.w) {  // TODO: Casting
-        ui.resize(gs.w);
-    }
-
-    buf[gs.h - 1].assign(gs.w, ' ');
-    std::copy(ui.begin(), ui.end(), buf[gs.h - 1].begin());
-
-    // TODO:  Can this be done in a single write?
-    for (const std::string& s : buf) {
-        out << s;
-        *out = '\n';
-        ++out;
-    }
-    out << "\n";
-}
 
 bool rect_hit(Point p, Point tl, int w, int h) {
     return p.x >= tl.x

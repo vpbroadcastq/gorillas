@@ -123,17 +123,6 @@ void write_cenetered_text(int row, int w, std::string_view text, IOut& out) {
     //term::write(std::string(text));
 }
 
-void write_intro_screen(int w, IOut& out) {
-    term::clear_screen(out);
-    write_cenetered_text(3, w, "QBasic GORILLAS (terminal adaptation)", out);
-    write_cenetered_text(
-        5, w,
-        "Hit your opponent with the banana by choosing angle and velocity.", out);
-    write_cenetered_text(6, w,
-                "Wind and gravity affect the shot; buildings block the path.", out);
-    write_cenetered_text(8, w, "Each turn: enter Angle (degrees) and Velocity.", out);
-    write_cenetered_text(10, w, "Press any key to continue.\n", out);
-}
 
 // TODO:  Get directly into an output iterator?
 std::string get_or(std::basic_istream<char>& in, std::string_view def) {

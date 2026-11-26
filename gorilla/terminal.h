@@ -38,8 +38,6 @@ std::pair<int,int> term_size();
 // TODO:  What if text.size() > w?
 void write_cenetered_text(int row, int w, std::string_view text, IOut& out);
 
-void write_intro_screen(int w, IOut& out);
-
 std::string get_or(std::basic_istream<char>& in, std::string_view def);
 
 //

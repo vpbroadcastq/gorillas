@@ -7,6 +7,7 @@
 #include <gorilla/terminal.h>
 #include <gorilla/game.h>
 #include <gorilla/utils.h>
+#include <gorilla/terminal.h>
 
 #include <algorithm>
 #include <chrono>
@@ -16,6 +17,82 @@
 #include <string_view>
 #include <thread>
 
+
+
+void write_intro_screen(int w, IOut& out) {
+    term::clear_screen(out);
+    term::write_cenetered_text(3, w, "QBasic GORILLAS (terminal adaptation)", out);
+    term::write_cenetered_text(5, w, "Hit your opponent with the banana by choosing angle and velocity.", out);
+    term::write_cenetered_text(6, w, "Wind and gravity affect the shot; buildings block the path.", out);
+    term::write_cenetered_text(8, w, "Each turn: enter Angle (degrees) and Velocity.", out);
+    term::write_cenetered_text(10, w, "Press any key to continue.\n", out);
+}
+
+
+// Draws the full screen
+void draw_frame(const GameState& gs, std::optional<Point> banana, std::string_view msg, IOut& out) {
+    // TODO:  Could this be done with a single allocation?  mdspan?
+    std::vector<std::string> buf(gs.h, std::string(gs.w, ' '));
+
+    // Buildings
+    for (int x = 0; x < gs.city.w; ++x) {
+        int t = gs.city.building_top[x];
+        for (int y = t; y <= gs.city.ground_y; ++y) {
+            buf[y][x] = '#';
+        }
+    }
+
+    // Gorillas
+    // TODO:  Explicit captures
+    auto draw_g = [&](const Player &p) {
+        int x = p.pos.x, y = p.pos.y;
+        if (y >= 0 && y < gs.h && x >= 0 && x < gs.w) {
+            buf[y][x] = 'G';
+        }
+        if (y >= 0 && y < gs.h && x + 1 >= 0 && x + 1 < gs.w) {
+            buf[y][x + 1] = 'G';
+        }
+        if (y + 1 >= 0 && y + 1 < gs.h && x >= 0 && x < gs.w) {
+            buf[y + 1][x] = 'G';
+        }
+    };
+    draw_g(gs.p1);
+    draw_g(gs.p2);
+
+    // Banana
+    if (banana) {
+        auto [bx, by] = *banana;
+        if (by >= 0 && by < gs.h && bx >= 0 && bx < gs.w) {
+            buf[by][bx] = 'o';
+        }
+    }
+
+    // UI row
+    // TODO:  std::format?
+    std::string ui;
+    ui += gs.p1.name + " " + std::to_string(gs.p1.score);
+    ui += "  |  ";
+    ui += gs.p2.name + " " + std::to_string(gs.p2.score);
+    ui += "  |  wind=" + std::to_string((int)gs.wind);
+    ui += "  |  g=" + std::to_string(gs.gravity);
+    if (!msg.empty()) {
+        ui += "  |  " + std::string(msg);
+    }
+    if ((int)ui.size() > gs.w) {  // TODO: Casting
+        ui.resize(gs.w);
+    }
+
+    buf[gs.h - 1].assign(gs.w, ' ');
+    std::copy(ui.begin(), ui.end(), buf[gs.h - 1].begin());
+
+    // TODO:  Can this be done in a single write?
+    for (const std::string& s : buf) {
+        out << s;
+        *out = '\n';
+        ++out;
+    }
+    out << "\n";
+}
 
 
 // TODO:  This is writing to the terminal so needs to be done on the ui thread
@@ -50,7 +127,7 @@ void io_thread(UserInputRequest* user_input_request) {
         if (gs.state == State::Welcome) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             term::hide_cursor(out);
-            term::write_intro_screen(gs.w, out);
+            write_intro_screen(gs.w, out);
             std::cout.flush();
             DataRq rq = user_input_request->WaitForRequest();
             if (!std::holds_alternative<AnyKeyRq>(rq)) {
@@ -209,7 +286,6 @@ int main() {
     gs.p1.score = 0;
     gs.p2.score = 0;
 
-    gs.city = make_city(gs, rand);  // TODO:  I'm not making a new city each round???
     play_match(gs, rand, user_input_request);
 
     gs.SetState(State::GameOver);
