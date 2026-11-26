@@ -25,6 +25,9 @@ public:
 };
 
 
+// TODO:  Anything that accepts an IOut parameter isn't really terminal-specific...
+// ... well except for stuff like clear_screen, which send terminal escape codes
+// This stuff should probably move into whatever frontend happens to need it
 void clear_screen(IOut& out);
 void hide_cursor(IOut& out);
 void show_cursor(IOut& out);

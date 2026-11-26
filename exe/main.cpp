@@ -73,12 +73,12 @@ void draw_frame(const GameState& gs, std::optional<Point> banana, std::string_vi
     ui += gs.p1.name + " " + std::to_string(gs.p1.score);
     ui += "  |  ";
     ui += gs.p2.name + " " + std::to_string(gs.p2.score);
-    ui += "  |  wind=" + std::to_string((int)gs.wind);
+    ui += "  |  wind=" + std::to_string(gs.wind);
     ui += "  |  g=" + std::to_string(gs.gravity);
     if (!msg.empty()) {
         ui += "  |  " + std::string(msg);
     }
-    if ((int)ui.size() > gs.w) {  // TODO: Casting
+    if (static_cast<int>(ui.size()) > gs.w) {
         ui.resize(gs.w);
     }
 
@@ -100,8 +100,7 @@ static void victory_dance(GameState& gs, int winner) {
     Out out{std::ostreambuf_iterator<char>(std::cout)};
     for (int i = 0; i < 6; ++i) {
         term::clear_screen(out);
-        draw_frame(gs, std::nullopt,
-                   winner == 1 ? "P1 wins the round" : "P2 wins the round", out);
+        draw_frame(gs, std::nullopt, winner == 1 ? "P1 wins the round" : "P2 wins the round", out);
         std::cout.flush();
         std::this_thread::sleep_for(std::chrono::milliseconds(120));
     }
@@ -190,6 +189,7 @@ void io_thread(UserInputRequest* user_input_request) {
                 std::abort();
             }
 
+            // TODO:  This stuff needs to be created from draw_frame
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             term::show_cursor(out);
             out << "\n"
@@ -261,13 +261,12 @@ int main() {
     std::thread t(io_thread, &user_input_request);
     t.detach();
 
-    Out out{std::ostreambuf_iterator<char>(std::cout)};
     Random rand;
     GameState gs;
     {
         auto [tw, th] = term::term_size();
-        gs.w = std::min(120, tw);
-        gs.h = std::min(40, th);
+        gs.w = tw;
+        gs.h = th;
     }
     gs.SetState(State::Welcome);
     {
