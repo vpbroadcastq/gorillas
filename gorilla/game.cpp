@@ -16,163 +16,54 @@ std::mutex GameState::shared_gs_mtx_;
 std::condition_variable GameState::cv_;
 
 
-void io_thread(UserInputRequest* user_input_request) {
-    uint64_t last_version_seen {0};
-    auto is_new_version = [&last_version_seen] {
-        return GameState::shared_.version_ > last_version_seen;
-    };
-    while (true) {
-        // Sleep until the gamestate changes.  Create a local copy and then work with the copy
-        std::unique_lock<std::mutex> lk(GameState::shared_gs_mtx_);
-        GameState::cv_.wait(lk, is_new_version);
-        GameState gs = GameState::shared_;
-        lk.unlock();
-        last_version_seen = gs.version_;
 
-        if (gs.state == State::Welcome) {
-            std::unique_lock<std::mutex> term_lk(term::term_mtx);
+//
+// Main gamne loop
+//
+// TODO:  Probably this needs to subsume the initial setup of collectung usernames, gravity,
+// number of turns, etc?  Should that be considered part of the core game or not?
+void play_match(GameState& gs, IRandom& rand, UserInputRequest& user_input_request) {
+    Out out{std::ostreambuf_iterator<char>(std::cout)};
 
-            Out out{std::ostreambuf_iterator<char>(std::cout)};
-            term::hide_cursor(out);
-            term::write_intro_screen(gs.w, out);
-            std::cout.flush();
-            DataRq rq = user_input_request->WaitForRequest();
-            if (!std::holds_alternative<AnyKeyRq>(rq)) {
-                std::abort();
-            }
-            term::wait_any_key();
-            std::get<AnyKeyRq>(rq).p->set_value(' '); // Dummy value; the key the user pressed doesn't matter
-            term::show_cursor(out);
-            std::cout.flush();            
-        } else if (gs.state == State::PromptNamesGravPts) {
-            std::unique_lock<std::mutex> term_lk(term::term_mtx);
-
-            Out out{std::ostreambuf_iterator<char>(std::cout)};
-            DataRq rq = user_input_request->WaitForRequest();
-            if (!std::holds_alternative<NamesGravPtsRq>(rq)) {
-                std::abort();
-            }
-
-            term::prompt_line("Name of Player 1", "Player 1", out);
-            std::cout.flush();
-            std::string p1_name = term::get_or(std::cin, "Player 1");
-            term::prompt_line("Name of Player 2", "Player 2", out);
-            std::cout.flush();
-            std::string p2_name = term::get_or(std::cin, "Player 2");
-
-            std::optional<int> pts;
-            while (!pts) {
-                term::prompt_line("Play to how many total points", "3", out);
-                std::cout.flush();
-                pts = term::try_get_or(std::cin, 3);
-            }
-
-            std::optional<double> gravity;
-            while (!gravity) {
-                term::prompt_line("Gravity in meters/sec^2 (Earth=9.8)", "9.8", out);
-                std::cout.flush();
-                gravity = term::try_get_or(std::cin, 9.8);
-            }
-
-            NamesGravPts ngp{
-                .player1_name = std::move(p1_name),
-                .player2_name = std::move(p2_name),
-                .gravity = *gravity,
-                .pts_to_win = *pts
-            };
-            std::get<NamesGravPtsRq>(rq).p->set_value(std::move(ngp));
-        } else if (gs.state == State::NewRound) {
-            std::unique_lock<std::mutex> term_lk(term::term_mtx);
-
-            Out out{std::ostreambuf_iterator<char>(std::cout)};
-            DataRq rq = user_input_request->WaitForRequest();
-            if (!std::holds_alternative<AnyKeyRq>(rq)) {
-                std::abort();
-            }
-            
-            term::clear_screen(out);
-            draw_frame(gs, std::nullopt, "New round (press any key)", out);
-            std::cout.flush();
-            term::wait_any_key();
-            std::get<AnyKeyRq>(rq).p->set_value(' '); // Dummy value; the key the user pressed doesn't matter
-        } else if (gs.state == State::PromptAngleVelocity) {
-            std::unique_lock<std::mutex> term_lk(term::term_mtx);
-
-            DataRq rq = user_input_request->WaitForRequest();
-            if (!std::holds_alternative<AngleVelRq>(rq)) {
-                std::abort();
-            }
-
-            Out out{std::ostreambuf_iterator<char>(std::cout)};
-            term::show_cursor(out);
-            out << "\n"
-                << ((gs.current_player == 1) ? gs.p1.name : gs.p2.name)
-                << "'s turn.\n";
-
-            std::optional<double> angle {};
-            while (!angle) {
-                term::prompt_line("Angle (degrees 0-180)", "45.0", out);
-                std::cout.flush();
-                angle = term::try_get_or(std::cin, 45.0);
-            }
-            std::optional<double> velocity {};
-            while (!velocity) {
-                term::prompt_line("Velocity", "60.0", out);
-                std::cout.flush();
-                velocity = term::try_get_or(std::cin, 60.0);
-            }
-
-            AngleVel av{
-                .angle = *angle,
-                .velocity = *velocity
-            };
-            std::get<AngleVelRq>(rq).p->set_value(av);
-        } else if (gs.state == State::PlayerThrowing) {
-            std::unique_lock<std::mutex> term_lk(term::term_mtx);
-            Out out{std::ostreambuf_iterator<char>(std::cout)};
-            
-            term::clear_screen(out);
-            draw_frame(gs, *gs.banana_pos, gs.current_player == 1 ? "P1 throwing" : "P2 throwing", out);
-            std::cout.flush();
-        } else if (gs.state == State::ThrowResult) {
-            std::unique_lock<std::mutex> term_lk(term::term_mtx);
-
-            Out out{std::ostreambuf_iterator<char>(std::cout)};
-            term::clear_screen(out);
-            if (gs.last_hit_result == HitResult::HitPlayer1 || gs.last_hit_result == HitResult::HitPlayer2) {
-                const char* msg = (gs.player_hit == 1) ? "P1 hit!" : "P2 hit!";
-                draw_frame(gs, std::nullopt, msg, out);
-            } else if (gs.last_hit_result == HitResult::Offscreen) {
-                draw_frame(gs, std::nullopt, "Miss (offscreen)", out);
-            } else if (gs.last_hit_result == HitResult::HitBuilding) {
-                draw_frame(gs, std::nullopt, "Hit building", out);
-            } else {
-                draw_frame(gs, std::nullopt, "????????", out);
-            }
-            std::cout.flush();
-        } else if (gs.state == State::GameOver) {
-            std::unique_lock<std::mutex> term_lk(term::term_mtx);
-
-            Out out{std::ostreambuf_iterator<char>(std::cout)};
-            term::clear_screen(out);
-            std::cout << "GAME OVER!\n\n";
-            std::cout << gs.p1.name << ": " << gs.p1.score << "\n";
-            std::cout << gs.p2.name << ": " << gs.p2.score << "\n\n";
-            std::cout << "Press Enter to exit.\n";
-            std::cout.flush();
-            DataRq rq = user_input_request->WaitForRequest();
-            if (!std::holds_alternative<AnyKeyRq>(rq)) {
-                std::abort();
-            }
-            term::wait_any_key();
-            std::get<AnyKeyRq>(rq).p->set_value(' '); // Dummy value; the key the user pressed doesn't matter
-
-            break;  // io thread exits
+    while (gs.p1.score < gs.to_win && gs.p2.score < gs.to_win) {
+        gs.wind = make_wind(gs, rand);
+        place_gorillas(gs, rand);
+        gs.SetState(State::NewRound);
+        {
+            // Wait for the ui thread to give the ok to start
+            char c = user_input_request.RequestAndWait<char>();
         }
-    } // while (true)
+
+        gs.player_hit.reset();
+        while (!gs.player_hit) {
+            // On the first pass, gs.current_player is empty, so player 1 is selected
+            gs.current_player = (gs.current_player == 1) ? 2 : 1;
+            gs.last_hit_result.reset();
+            gs.current_angle.reset();
+            gs.current_velocity.reset();
+            gs.SetState(State::PromptAngleVelocity);
+            {
+                AngleVel av = user_input_request.RequestAndWait<AngleVel>();
+                gs.current_angle = av.angle;
+                gs.current_velocity = av.velocity;
+            }
+
+            gs.last_hit_result = plot_shot(gs, *gs.current_player, *gs.current_angle, *gs.current_velocity);
+            if (gs.last_hit_result == HitResult::HitPlayer1) {
+                gs.player_hit = 1;
+                gs.p2.score++;
+                //victory_dance(gs, 3 - *gs.current_player);
+            } else if (gs.last_hit_result == HitResult::HitPlayer2) {
+                gs.player_hit = 2;
+                gs.p1.score++;
+                //victory_dance(gs, 1);
+            }
+            gs.SetState(State::ThrowResult);
+
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        }
+    }
 }
-
-
 
 City make_city(const GameState& gs, IRandom& rand) {
     City city;

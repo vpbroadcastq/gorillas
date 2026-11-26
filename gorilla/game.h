@@ -167,10 +167,10 @@ struct GameState {
 };
 
 
-// The thread proc for the thread that watches the GameState.  Responsible for triggering all ui.
-// Should really be in the exe project?  This "is" the game from the persoective of the user and is
-// what has to be changed to get different frontends
-void io_thread(UserInputRequest* user_input_request);
+//
+// The main game loop
+//
+void play_match(GameState& gs, IRandom& rand, UserInputRequest& user_input_request);
 
 int make_wind(const GameState& gs, IRandom& rand);
 void place_gorillas(GameState& gs, IRandom& rand);

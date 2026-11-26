@@ -13,8 +13,6 @@
 
 namespace term {
 
-extern std::mutex term_mtx; // Access to cin/cout
-
 // RAII type to set terminal state to "raw" mode and restore the initial state on destruction
 class RawMode {
 #if defined(__unix__) || defined(__APPLE__)

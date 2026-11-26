@@ -17,8 +17,6 @@
 
 namespace term {
 
-std::mutex term_mtx; // Access to cin/cout
-
 RawMode::RawMode() {
 #if defined(__unix__) || defined(__APPLE__)
     if (isatty(STDIN_FILENO) == 0) {
