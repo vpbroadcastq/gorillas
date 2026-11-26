@@ -10,11 +10,11 @@
 #include "utils.h"
 
 struct Point {
-    int x = 0;
-    int y = 0;
+    int x {};
+    int y {};
 };
 
-struct vec {
+struct Vec {
     double x {};
     double y {};
 };
@@ -34,13 +34,13 @@ struct City {
             // x || y is out of bounds
             return false;
         }
-        return y >= building_top[x] && y <= ground_y;
+        return y >= building_top[x] && y <= ground_y; // Why does this look inverted?
     }
 };
 
 struct Player {
     std::string name;
-    Point pos; // top-left of a tiny gorilla sprite
+    Point pos; // top-left of the gorilla sprite
     int score = 0;
 };
 
@@ -75,6 +75,7 @@ struct AngleVel {
     std::optional<double> velocity;
 };
 
+// "Request"??
 template<typename T>
 struct Rq {
     std::shared_ptr<std::promise<T>> p;
@@ -92,6 +93,8 @@ class UserInputRequest {
     std::condition_variable cv_;
 
 public:
+    // Request data.  Adds your request to the queue and then waits for the data to be returned
+    // by whatever thread is going to populate it
     // ex:  NamesGravPts ngp = RequestAndWait<NamesGravPts>()
     template<typename T>
     T RequestAndWait() {
@@ -105,6 +108,10 @@ public:
         return f.get();
     }
 
+    // Wait for data to be requested.  Returns when there is a data request in the queue.  If the
+    // queue is empty (ie, nobody is requesting data), waits.
+    // The ui will typically do whatever it needs to do for the given game state and the and then
+    // wait for the game to issue a request. 
     DataRq WaitForRequest() {
         std::unique_lock<std::mutex> lk(mtx_);
         cv_.wait(lk, [this]{ return !q_.empty(); });
@@ -114,14 +121,16 @@ public:
     }
 };
 
-// Note that GameState does not hold the city?
+
+// TODO:  There should only be one GameState.  I am not sure it needs to be a singleton or that the
+// synchronization members need to be static
 struct GameState {
     // Terminal dimensions?
-    int w = 80;
-    int h = 24;
-    double gravity = 9.8;
-    double wind = 0.0;  // Set by make_wind()
-    int to_win = 3;
+    int w {80};
+    int h {24};
+    double gravity {9.8};
+    double wind {0.0};  // Set by make_wind()
+    int to_win {3};
 
     Player p1{.name="Player 1"};
     Player p2{.name="Player 2"};
@@ -139,6 +148,8 @@ struct GameState {
 
     uint64_t version_ {0};
 
+    // TODO:  If i'm expected to call SetState every time i update data in this struct, maybe the data
+    // should be protected by setters and the setters should do this.
     State SetState(State s) {
         ++version_;
         state = s;
@@ -156,6 +167,9 @@ struct GameState {
 };
 
 
+// The thread proc for the thread that watches the GameState.  Responsible for triggering all ui.
+// Should really be in the exe project?  This "is" the game from the persoective of the user and is
+// what has to be changed to get different frontends
 void io_thread(UserInputRequest* user_input_request);
 
 int make_wind(const GameState& gs, IRandom& rand);
@@ -165,13 +179,17 @@ City make_city(const GameState& gs, IRandom& rand);
 // Draws the full screen
 void draw_frame(const GameState& gs, std::optional<Point> banana, std::string_view msg, IOut& out);
 
+// True if the point p is inside the rectangle defined by Point tl, int w, int h.  The parameter tl
+// gives the coordinates of the top left of the rectangle
 bool rect_hit(Point p, Point tl, int w, int h);
 
 // Gets the initial velocity vector for a given angle/velocity SCALED FOR THE TERMINAL
-vec get_initial_velocity(double angle_deg, double velocity);
+Vec get_initial_velocity(double angle_deg, double velocity);
+
 
 // Computes banana trajectory
 // Decides if there has been a collision.
+// Advances the game state
 HitResult plot_shot(GameState& gs, int shooter, double angle_deg, double velocity);
 
 

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
+if (($# > 1)); then
+    echo "Usage: $0 [debug|release|clean]" >&2
+    exit 2
+fi
+
+mode="${1:-debug}"
+
+case "$mode" in
+    debug)
+        build_type=Debug
+        ;;
+    release)
+        build_type=Release
+        ;;
+    clean)
+        rm -rf -- "$script_dir/build"
+        exit 0
+        ;;
+    *)
+        echo "Usage: $0 [debug|release|clean]" >&2
+        exit 2
+        ;;
+esac
+
+cd "$script_dir"
+cmake -S . -B ./build -G Ninja -DCMAKE_BUILD_TYPE="$build_type"
+cmake --build ./build

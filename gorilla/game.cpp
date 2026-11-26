@@ -6,6 +6,7 @@
 #include <chrono>
 #include <iostream>
 #include <thread>
+#include <numbers>
 
 
 
@@ -21,6 +22,7 @@ void io_thread(UserInputRequest* user_input_request) {
         return GameState::shared_.version_ > last_version_seen;
     };
     while (true) {
+        // Sleep until the gamestate changes.  Create a local copy and then work with the copy
         std::unique_lock<std::mutex> lk(GameState::shared_gs_mtx_);
         GameState::cv_.wait(lk, is_new_version);
         GameState gs = GameState::shared_;
@@ -366,7 +368,10 @@ void draw_frame(const GameState& gs, std::optional<Point> banana, std::string_vi
 }
 
 bool rect_hit(Point p, Point tl, int w, int h) {
-    return p.x >= tl.x && p.x < tl.x + w && p.y >= tl.y && p.y < tl.y + h;
+    return p.x >= tl.x
+        && p.x < (tl.x + w)
+        && p.y >= tl.y
+        && p.y < (tl.y + h);
 }
 
 
@@ -411,14 +416,14 @@ public:
 
 // TODO:  Terminal scaling factors should be constants somewhere
 // TODO:  Seperate scaling from conversion between vector & algne-magnitude rpresentations
-vec get_initial_scaled_velocity(double angle_deg, double velocity) {
+Vec get_initial_scaled_velocity(double angle_deg, double velocity) {
     const double a = angle_deg * std::numbers::pi / 180.0;
     // Terminal-scale tuning.
     const double v = velocity * 0.35;
     const double vx0 = std::cos(a) * v;
     const double vy0 = std::sin(a) * v;
 
-    return vec{.x=vx0, .y=vy0};
+    return Vec{.x=vx0, .y=vy0};
 }
 
 HitResult plot_shot(GameState& gs, int shooter, double angle_deg, double velocity) {
@@ -430,7 +435,7 @@ HitResult plot_shot(GameState& gs, int shooter, double angle_deg, double velocit
 
     // Terminal-scale tuning.
     // TODO:  How should this be factored out?
-    const vec init_v = get_initial_scaled_velocity(angle_deg, velocity);
+    const Vec init_v = get_initial_scaled_velocity(angle_deg, velocity);
     const double wind_ax = (gs.wind / 5.0) * 0.02;
     const double g = (gs.gravity / 9.8) * 0.06;
 

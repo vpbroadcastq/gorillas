@@ -1,5 +1,7 @@
 #include "utils.h"
 
+#include <random>
+
 
 Random::Random() {
     std::random_device rd;
