@@ -37,6 +37,7 @@ RawMode::RawMode() {
     t.c_cc[VMIN]  = 0;
     t.c_cc[VTIME] = 0;
     if (tcsetattr(STDIN_FILENO, TCSANOW, &t) == 0) {
+        // TODO:  See APUE p.683.  This is not the correct way to check for success
         active = true;
     }
 #endif
@@ -61,6 +62,12 @@ void hide_cursor(IOut& out) {
 
 void show_cursor(IOut& out) {
     out << "\x1b[?25h";
+}
+
+void show_cursor(IOut& out, int row, int col) {
+    // TODO:  This is absolutely horrible...
+    std::string s = std::format("\x1b[{};{}H\x1b[?25h", row, col);
+    out << s;
 }
 
 std::optional<char> try_read_char() {
@@ -90,6 +97,7 @@ void wait_any_key() {
 }
 
 
+// TODO:  Respond to SIGWINCH when the terminal is resized at runtime
 std::pair<int,int> term_size() {
     int w = 80;
     int h = 24;

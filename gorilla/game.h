@@ -24,7 +24,7 @@ struct Vec {
 
 // TODO:  Is the width implicit in the size of the vector?
 struct City {
-    // Do these have to be constrained to be < the terminal dimensions?
+    // Do these have to be constrained to be < the terminal dimensions?  TODO: Yes?  Obviously?
     int w = 80;
     int h = 24;
     int ground_y = 0;              // bottom (above UI row)
@@ -127,7 +127,10 @@ public:
 // TODO:  There should only be one GameState.  I am not sure it needs to be a singleton or that the
 // synchronization members need to be static
 struct GameState {
-    // Terminal dimensions?
+    // w and h are the dimensions of the "arena," *not* the terminal or the full screen area; that
+    // information is only relevant to the frontend.  In general, w and h will be smaller than the full
+    // amount of space available to the frontend, because the frontend will want to draw ui around the
+    // arena.
     int w {80};
     int h {24};
     double gravity {9.8};

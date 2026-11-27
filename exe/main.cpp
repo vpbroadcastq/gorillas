@@ -16,8 +16,11 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <format>
 
 
+// The number of rows dedicated to "ui" below the city
+constexpr int height_ui {5};
 
 void write_intro_screen(int w, IOut& out) {
     term::clear_screen(out);
@@ -29,10 +32,28 @@ void write_intro_screen(int w, IOut& out) {
 }
 
 
-// Draws the full screen
-void draw_frame(const GameState& gs, std::optional<Point> banana, std::string_view msg, IOut& out) {
+
+// Draws the full screen (city and full "status bar" below it, including the input fields)
+// TODO:  Lots of hardcoded numbers here...
+// TODO:  Why is banana not a member on GameState?
+void draw_frame2(const GameState& gs, std::optional<Point> banana, std::string_view msg, IOut& out) {
+    // City
+    // Score/status line
+    // Blank
+    // [Player]'s turn
+    // Prompt for angle input
+    // Prompt for velocity input
+
+    // TODO:  The frontend really has to have a say in make_city because only it knows the right dimensions
+    // for it.  The frontend *does* populate gs.w/.h.  The core game logic should probably only use those members
+    // for the actual dimensions of the city and nothing else.  Maybe this is how it works.  Check.  
+
+
     // TODO:  Could this be done with a single allocation?  mdspan?
-    std::vector<std::string> buf(gs.h, std::string(gs.w, ' '));
+    // TODO:  height_ui is pretty easy to miss...
+    std::vector<std::string> buf(gs.h+height_ui, std::string(gs.w, ' '));
+    buf[0][0] = '-';
+    buf.back()[0] = '-';
 
     // Buildings
     for (int x = 0; x < gs.city.w; ++x) {
@@ -67,7 +88,7 @@ void draw_frame(const GameState& gs, std::optional<Point> banana, std::string_vi
         }
     }
 
-    // UI row
+    // UI row directly below the city
     // TODO:  std::format?
     std::string ui;
     ui += gs.p1.name + " " + std::to_string(gs.p1.score);
@@ -82,16 +103,27 @@ void draw_frame(const GameState& gs, std::optional<Point> banana, std::string_vi
         ui.resize(gs.w);
     }
 
-    buf[gs.h - 1].assign(gs.w, ' ');
+    // buf[gs.h] is one past the bottom of the city
+    buf[gs.h].assign(gs.w, ' '); // Blank line
     std::copy(ui.begin(), ui.end(), buf[gs.h - 1].begin());
+    //buf[gs.h+1] = "BLANK1";//.assign(gs.w, ' '); // Blank line
+
+    buf[gs.h+1].clear();
+    std::format_to(std::back_inserter(buf[gs.h+1]),"{}'s turn.", (gs.current_player == 1) ? gs.p1.name : gs.p2.name);
+    buf[gs.h+2].clear();
+    std::format_to(std::back_inserter(buf[gs.h+2]),"Angle (degrees 0-180) [45.0]:  ");
+    buf[gs.h+3].clear();
+    std::format_to(std::back_inserter(buf[gs.h+3]),"Velocity [60.0]:  ");
 
     // TODO:  Can this be done in a single write?
-    for (const std::string& s : buf) {
-        out << s;
-        *out = '\n';
+    for (size_t i=0; i<buf.size(); ++i) {
+        out << buf[i];
+        if (i != buf.size()-1) {
+            *out = '\n';
+        }
         ++out;
     }
-    out << "\n";
+    //out << "\n";
 }
 
 
@@ -100,7 +132,7 @@ static void victory_dance(GameState& gs, int winner) {
     Out out{std::ostreambuf_iterator<char>(std::cout)};
     for (int i = 0; i < 6; ++i) {
         term::clear_screen(out);
-        draw_frame(gs, std::nullopt, winner == 1 ? "P1 wins the round" : "P2 wins the round", out);
+        draw_frame2(gs, std::nullopt, winner == 1 ? "P1 wins the round" : "P2 wins the round", out);
         std::cout.flush();
         std::this_thread::sleep_for(std::chrono::milliseconds(120));
     }
@@ -110,6 +142,8 @@ static void victory_dance(GameState& gs, int winner) {
 // The thread proc for the thread that watches the GameState and writes our the corresponding ui.
 // This is basically the core of this particular frontend implementation.  Other frontends have to
 // do something similar to this.
+// TODO:  We're using an IOut but we have to std::flush in recognition of the fact that it's actually
+// std::out...
 void io_thread(UserInputRequest* user_input_request) {
     uint64_t last_version_seen {0};
     auto is_new_version = [&last_version_seen] {
@@ -179,7 +213,8 @@ void io_thread(UserInputRequest* user_input_request) {
             }
             
             term::clear_screen(out);
-            draw_frame(gs, std::nullopt, "New round (press any key)", out);
+            draw_frame2(gs, std::nullopt, "New round (press any key)", out);
+            term::hide_cursor(out);
             std::cout.flush();
             term::wait_any_key();
             std::get<AnyKeyRq>(rq).p->set_value(' '); // Dummy value; the key the user pressed doesn't matter
@@ -191,20 +226,23 @@ void io_thread(UserInputRequest* user_input_request) {
 
             // TODO:  This stuff needs to be created from draw_frame
             Out out{std::ostreambuf_iterator<char>(std::cout)};
-            term::show_cursor(out);
-            out << "\n"
-                << ((gs.current_player == 1) ? gs.p1.name : gs.p2.name)
-                << "'s turn.\n";
-
+            // Angle input
+            // TODO:  Note that in `draw_frame`, even though the angle prompt is on buf[gs.h+n] but
+            // that does not mean that line n is where the prompt is.  I need some sort of mapping function
+            // to turn arena coordinates and ui coordinates (ie, the below-arena area) into absolute
+            // screen coordinates.
+            // TODO:  The 31 is trial and error.  Need to make this way more robust.
+            term::show_cursor(out, gs.h+3, 31);
+            std::cout.flush();
             std::optional<double> angle {};
             while (!angle) {
-                term::prompt_line("Angle (degrees 0-180)", "45.0", out);
                 std::cout.flush();
                 angle = term::try_get_or(std::cin, 45.0);
             }
+            term::show_cursor(out, gs.h+4, 18);
+            std::cout.flush();
             std::optional<double> velocity {};
             while (!velocity) {
-                term::prompt_line("Velocity", "60.0", out);
                 std::cout.flush();
                 velocity = term::try_get_or(std::cin, 60.0);
             }
@@ -218,21 +256,20 @@ void io_thread(UserInputRequest* user_input_request) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             
             term::clear_screen(out);
-            draw_frame(gs, *gs.banana_pos, gs.current_player == 1 ? "P1 throwing" : "P2 throwing", out);
+            draw_frame2(gs, *gs.banana_pos, gs.current_player == 1 ? "P1 throwing" : "P2 throwing", out);
             std::cout.flush();
         } else if (gs.state == State::ThrowResult) {
-
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             term::clear_screen(out);
             if (gs.last_hit_result == HitResult::HitPlayer1 || gs.last_hit_result == HitResult::HitPlayer2) {
                 const char* msg = (gs.player_hit == 1) ? "P1 hit!" : "P2 hit!";
-                draw_frame(gs, std::nullopt, msg, out);
+                draw_frame2(gs, std::nullopt, msg, out);
             } else if (gs.last_hit_result == HitResult::Offscreen) {
-                draw_frame(gs, std::nullopt, "Miss (offscreen)", out);
+                draw_frame2(gs, std::nullopt, "Miss (offscreen)", out);
             } else if (gs.last_hit_result == HitResult::HitBuilding) {
-                draw_frame(gs, std::nullopt, "Hit building", out);
+                draw_frame2(gs, std::nullopt, "Hit building", out);
             } else {
-                draw_frame(gs, std::nullopt, "????????", out);
+                draw_frame2(gs, std::nullopt, "????????", out);
             }
             std::cout.flush();
         } else if (gs.state == State::GameOver) {
@@ -266,7 +303,7 @@ int main() {
     {
         auto [tw, th] = term::term_size();
         gs.w = tw;
-        gs.h = th;
+        gs.h = th - height_ui;
     }
     gs.SetState(State::Welcome);
     {

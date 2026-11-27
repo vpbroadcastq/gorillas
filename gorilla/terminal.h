@@ -13,6 +13,9 @@
 
 namespace term {
 
+// TODO:  Do i need to provide some sort of tty_atexit to make sure that the terminal state is
+   // restored if we exit unexpectedly while manipulating termios in some weird way?
+
 // RAII type to set terminal state to "raw" mode and restore the initial state on destruction
 class RawMode {
 #if defined(__unix__) || defined(__APPLE__)
@@ -31,6 +34,7 @@ public:
 void clear_screen(IOut& out);
 void hide_cursor(IOut& out);
 void show_cursor(IOut& out);
+void show_cursor(IOut& out, int x, int y);
 std::optional<char> try_read_char();
 void wait_any_key();
 std::pair<int,int> term_size();

@@ -30,16 +30,24 @@ void play_match(GameState& gs, IRandom& rand, UserInputRequest& user_input_reque
         gs.city = make_city(gs, rand);
         gs.wind = make_wind(gs, rand);
         place_gorillas(gs, rand);
-        gs.SetState(State::NewRound);
+        gs.current_player = 1;
+        gs.SetState(State::NewRound);  // TODO:  This is reallt "New game" not "New round"
         {
             // Wait for the ui thread to give the ok to start
             char c = user_input_request.RequestAndWait<char>();
         }
 
         gs.player_hit.reset();
+        int curr_round {0};
         while (!gs.player_hit) {
-            // On the first pass, gs.current_player is empty, so player 1 is selected
-            gs.current_player = (gs.current_player == 1) ? 2 : 1;
+            // On the first pass, don't flip the current_player.  current_player has to be set early
+            // on because draw_frame might is called and it reports the current_player before
+            // State::PromptAngleVelocity.
+            // TODO:  Does it really make sense for current_player to be an optional?
+            ++curr_round;
+            if (curr_round > 1) {
+                gs.current_player = (gs.current_player == 1) ? 2 : 1;
+            }
             gs.last_hit_result.reset();
             gs.current_angle.reset();
             gs.current_velocity.reset();
