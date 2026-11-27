@@ -226,6 +226,7 @@ void io_thread(UserInputRequest* user_input_request) {
 
             // TODO:  This stuff needs to be created from draw_frame
             Out out{std::ostreambuf_iterator<char>(std::cout)};
+            draw_frame2(gs, std::nullopt, {}, out);
             // Angle input
             // TODO:  Note that in `draw_frame`, even though the angle prompt is on buf[gs.h+n] but
             // that does not mean that line n is where the prompt is.  I need some sort of mapping function
@@ -244,13 +245,14 @@ void io_thread(UserInputRequest* user_input_request) {
             std::optional<double> velocity {};
             while (!velocity) {
                 std::cout.flush();
-                velocity = term::try_get_or(std::cin, 60.0);
+                velocity = term::try_get_or(std::cin, 6.0);
             }
 
             AngleVel av{
                 .angle = *angle,
                 .velocity = *velocity
             };
+            term::hide_cursor(out);
             std::get<AngleVelRq>(rq).p->set_value(av);
         } else if (gs.state == State::PlayerThrowing) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};
@@ -271,6 +273,8 @@ void io_thread(UserInputRequest* user_input_request) {
             } else {
                 draw_frame2(gs, std::nullopt, "????????", out);
             }
+            // Pause while the result odf the throw is displayed on the status bar
+            std::this_thread::sleep_for(std::chrono::seconds {3});
             std::cout.flush();
         } else if (gs.state == State::GameOver) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};

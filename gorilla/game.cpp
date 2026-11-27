@@ -31,7 +31,7 @@ void play_match(GameState& gs, IRandom& rand, UserInputRequest& user_input_reque
         gs.wind = make_wind(gs, rand);
         place_gorillas(gs, rand);
         gs.current_player = 1;
-        gs.SetState(State::NewRound);  // TODO:  This is reallt "New game" not "New round"
+        gs.SetState(State::NewRound);  // TODO:  This is really "New game" not "New round"
         {
             // Wait for the ui thread to give the ok to start
             char c = user_input_request.RequestAndWait<char>();
@@ -70,6 +70,12 @@ void play_match(GameState& gs, IRandom& rand, UserInputRequest& user_input_reque
             }
             gs.SetState(State::ThrowResult);
 
+            // TODO:  I don't think the game should sleep here; that is the job of the ui thread (if it wants
+            // to linger on whatever display state is associated with ThrowResult).  Whet needs to happen though
+            // is to ensure that the ui picks up the transition from throwing to ThrowResult.  I am not if sure a
+            // rapid transition between ThrowResult and PromptAngleVelocity for the next round will always be
+            // caught by the ui thread.  There needs to be some synchronization; the game thread needs to wait
+            // for the ui thread to give the go ahead, not just sleep for 300 msec.
             std::this_thread::sleep_for(std::chrono::milliseconds(300));
         }
     }
