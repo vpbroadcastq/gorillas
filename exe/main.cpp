@@ -13,6 +13,8 @@
 #include <chrono>
 #include <iostream>
 #include <optional>
+#include <span>
+#include <cstring>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -22,13 +24,114 @@
 // The number of rows dedicated to "ui" below the city
 constexpr int height_ui {5};
 
-void write_intro_screen(int w, IOut& out) {
-    term::clear_screen(out);
-    term::write_cenetered_text(3, w, "QBasic GORILLAS (terminal adaptation)", out);
-    term::write_cenetered_text(5, w, "Hit your opponent with the banana by choosing angle and velocity.", out);
-    term::write_cenetered_text(6, w, "Wind and gravity affect the shot; buildings block the path.", out);
-    term::write_cenetered_text(8, w, "Each turn: enter Angle (degrees) and Velocity.", out);
-    term::write_cenetered_text(10, w, "Press any key to continue.\n", out);
+// Gets the starting offset needed to center a line of text nc characters long on a line of width w
+int offset_to_hcenter(int w, int nc) {
+    int col = std::max(0, (w - nc) / 2);
+    return col;
+}
+
+// Gets the starting offset needed to center a set of nl lines on a screen og height h
+int offset_to_vcenter(int h, int nl) {
+    int row = std::max(0, (h - nl) / 2);
+    return row;
+}
+
+// This handles the job of adding the \n at the end of each row, rather than leaving that to the user.
+// w and h must be set at construction, since changing either of them would reuqire resizing the
+// vector and (potentially) destroying any data in there.  And anyway, why would anyone want to resize it?
+// Like svg, (0,0) is the upper left and the y-axis is inverted so rows towards the bottom of the screen
+// have higher indices.
+// Maintains the invariant that each row ends in a \n, so never exposes those memory locations as writable
+class render_target {
+public:
+    render_target()=delete;
+    render_target(int w, int h) : m_w(w), m_h(h) {
+        m_data.resize((w+1)*h);
+        set_row_endings();
+    }
+
+    void clear() {
+        std::memset(m_data.data(), ' ', m_data.size());
+        set_row_endings();
+    }
+
+    char get_pixel(int r, int c) const {
+        return m_data[r*(m_w+1) + c]; // TODO:  Verify this
+    }
+
+    // Note that the "real" width of the internal grid is m_w+1, so the span that get_row() returns does
+    // not expose the \n at the end of the line
+    std::span<const char> get_row(int r) const {
+        return std::span(m_data.data()+r*(m_w+1), m_w);
+    }
+
+    std::span<char> get_row(int r) {
+        return std::span(m_data.data()+r*(m_w+1), m_w);
+    }
+
+    // Note that there is no non-const full getter
+    std::span<const char> get_all() const {
+        // The last \n is skipped to prevent the terminal from drawing a newline below the ui
+        // and causing a scroll
+        return std::span(m_data.data(), m_data.size()-1);
+    }
+
+    int get_width() const {
+        return m_w;
+    }
+
+    int get_height() const {
+        return m_h;
+    }
+
+    // Debugging helper
+    void set_bounding_markers() {
+        m_data[0] = '+';
+        m_data[m_w-1] = '+';
+        m_data[(m_h-1)*(m_w+1)] = '+';
+        m_data[m_h*(m_w+1)-2] = '+';
+    }
+
+private:
+    void set_row_endings() {
+        for (int r=m_w; r<std::ssize(m_data); r+=(m_w+1)) {
+            m_data[r] = '\n';
+        }
+    }
+
+    // m_w does not include the space for the \n.  The "real" width is m_w+1.  m_w is the width
+    // that we expose to the user (and that the user specified at construction)
+    int m_w {0};
+    int m_h {0};
+    std::vector<char> m_data;
+};
+
+// TODO:  Bounds checking
+void write_centered_text(render_target& rt, int line, std::string_view text) {
+    int width = rt.get_width();
+    std::span<char> dest_row = rt.get_row(line);
+    int horiz_offset = offset_to_hcenter(width, std::ssize(text));
+    std::ranges::copy(text, dest_row.begin()+horiz_offset);
+}
+
+void render_intro_screen(render_target& rt) {
+    int num_lines = 5;
+    int vert_offset = offset_to_vcenter(rt.get_height(), num_lines);
+    rt.clear();
+    
+    write_centered_text(rt, vert_offset, "QBasic GORILLAS (C++ adaptation)");
+    ++vert_offset;
+    
+    write_centered_text(rt, vert_offset, "Hit your opponent with the banana by choosing angle and velocity.");
+    ++vert_offset;
+
+    write_centered_text(rt, vert_offset, "Wind and gravity affect the shot; buildings block the path.");
+    ++vert_offset;
+
+    write_centered_text(rt, vert_offset, "Each turn: Enter angle (degrees) and velocity (m/s).");
+    ++vert_offset;
+
+    write_centered_text(rt, vert_offset, "Press any key to continue.");
 }
 
 
@@ -149,6 +252,11 @@ void io_thread(UserInputRequest* user_input_request) {
     auto is_new_version = [&last_version_seen] {
         return GameState::shared_.version_ > last_version_seen;
     };
+
+    // TODO:  Annoying that i have to lock this outside the loop.  Need a better strat here
+    std::unique_lock<std::mutex> lk(GameState::shared_gs_mtx_);
+    render_target rt(GameState::shared_.w, GameState::shared_.h+height_ui);
+    lk.unlock();
     while (true) {
         // Sleep until the gamestate changes.  Create a local copy and then work with the copy
         std::unique_lock<std::mutex> lk(GameState::shared_gs_mtx_);
@@ -160,7 +268,11 @@ void io_thread(UserInputRequest* user_input_request) {
         if (gs.state == State::Welcome) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             term::hide_cursor(out);
-            write_intro_screen(gs.w, out);
+            //write_intro_screen(gs.w, out);
+            
+            render_intro_screen(rt);
+            rt.set_bounding_markers();
+            std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
             std::cout.flush();
             DataRq rq = user_input_request->WaitForRequest();
             if (!std::holds_alternative<AnyKeyRq>(rq)) {

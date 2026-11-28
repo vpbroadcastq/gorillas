@@ -1,5 +1,6 @@
 #pragma once
 #include <utility>
+#include <span>
 #include <random>
 
 
@@ -22,10 +23,16 @@ public:
 
 class IOut {
 public:
+    // SMFs
     virtual ~IOut() = default;
+
+    // Output iterator things
     virtual void operator++() = 0;
     virtual IOut& operator*() = 0;
     virtual void operator=(char c) = 0;
+
+    // Bonus
+    virtual void bulk_assign(std::span<const char> s) = 0;
 };
 
 
@@ -55,6 +62,13 @@ public:
 
     virtual void operator=(char c) override {
         *out_ = c;
+    }
+
+    virtual void bulk_assign(std::span<const char> s) {
+        for (char c : s) {
+            *out_ = c;
+            ++out_;
+        }
     }
 };
 
