@@ -85,7 +85,7 @@ City make_city(const GameState& gs, IRandom& rand) {
     City city;
     city.w = gs.w;
     city.h = gs.h;
-    city.ground_y = gs.h - 2; // last row is UI
+    city.ground_y = gs.h - 2; // last row is UI.   TODO:  This infringes on exe responsibilities
     city.building_top.assign(gs.w, city.ground_y + 1);
 
     // Approximate BASIC skyline: random widths/heights with a “trend”.
