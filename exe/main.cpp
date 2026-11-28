@@ -107,6 +107,7 @@ private:
 };
 
 // TODO:  Bounds checking
+// TODO:  Could return the coordinates where the text was written to
 void write_centered_text(render_target& rt, int line, std::string_view text) {
     int width = rt.get_width();
     std::span<char> dest_row = rt.get_row(line);
@@ -114,8 +115,14 @@ void write_centered_text(render_target& rt, int line, std::string_view text) {
     std::ranges::copy(text, dest_row.begin()+horiz_offset);
 }
 
+void write_text(render_target& rt, int vpos, int hpos, std::string_view text) {
+    int width = rt.get_width();
+    std::span<char> dest_row = rt.get_row(vpos);
+    std::ranges::copy(text, dest_row.begin()+hpos);
+}
+
 void render_intro_screen(render_target& rt) {
-    int num_lines = 5;
+    constexpr int num_lines = 5;
     int vert_offset = offset_to_vcenter(rt.get_height(), num_lines);
     rt.clear();
     
@@ -134,6 +141,36 @@ void render_intro_screen(render_target& rt) {
     write_centered_text(rt, vert_offset, "Press any key to continue.");
 }
 
+// pair.first => vertical offset of first line
+// pair.second => horizontal position of ':'
+std::pair<int,int> render_name_grav_pts_intro_screen(render_target& rt) {
+    constexpr int num_lines = 4;
+    int vert_offset = offset_to_vcenter(rt.get_height(), num_lines);
+    // Line up the : of each line in the middle of the screen
+    int right_edge_of_prompt = rt.get_width()/2; // ':' goes here
+    std::pair<int,int> result {vert_offset,right_edge_of_prompt};
+
+    rt.clear();
+
+    // The start position of each line is right_edge_of_prompt-std::ssize(text)
+    std::string_view prompt_player1 = "Name of Player 1 [Player 1]:";
+    write_text(rt, vert_offset, right_edge_of_prompt-std::ssize(prompt_player1), prompt_player1);
+    ++vert_offset;
+
+    std::string_view prompt_player2 = "Name of Player 2 [Player 2]:";
+    write_text(rt, vert_offset, right_edge_of_prompt-std::ssize(prompt_player2), prompt_player2);
+    ++vert_offset;
+
+    std::string_view prompt_pts = "Play to how many total points [3]:";
+    write_text(rt, vert_offset, right_edge_of_prompt-std::ssize(prompt_pts), prompt_pts);
+    ++vert_offset;
+
+    std::string_view prompt_grav = "Gravity in meters/sec^2 (Earth=9.8) [9.8]:";
+    write_text(rt, vert_offset, right_edge_of_prompt-std::ssize(prompt_grav), prompt_grav);
+    ++vert_offset;
+
+    return result;
+}
 
 
 // Draws the full screen (city and full "status bar" below it, including the input fields)
@@ -247,6 +284,7 @@ static void victory_dance(GameState& gs, int winner) {
 // do something similar to this.
 // TODO:  We're using an IOut but we have to std::flush in recognition of the fact that it's actually
 // std::out...
+// TODO:  The GameState should be passed into io_thread.  None of this global bs.  
 void io_thread(UserInputRequest* user_input_request) {
     uint64_t last_version_seen {0};
     auto is_new_version = [&last_version_seen] {
@@ -288,24 +326,29 @@ void io_thread(UserInputRequest* user_input_request) {
             if (!std::holds_alternative<NamesGravPtsRq>(rq)) {
                 std::abort();
             }
+            std::pair<int,int> pos = render_name_grav_pts_intro_screen(rt);
+            rt.set_bounding_markers();
+            std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
+            std::cout.flush();
 
-            term::prompt_line("Name of Player 1", "Player 1", out);
+            term::show_cursor(out, pos.first+1, pos.second+2);  // TODO:  Why is it first+1?  Should just be first
             std::cout.flush();
             std::string p1_name = term::get_or(std::cin, "Player 1");
-            term::prompt_line("Name of Player 2", "Player 2", out);
+
+            term::show_cursor(out, pos.first+2, pos.second+2);
             std::cout.flush();
             std::string p2_name = term::get_or(std::cin, "Player 2");
 
             std::optional<int> pts;
             while (!pts) {
-                term::prompt_line("Play to how many total points", "3", out);
+                term::show_cursor(out, pos.first+3, pos.second+2);
                 std::cout.flush();
                 pts = term::try_get_or(std::cin, 3);
             }
 
             std::optional<double> gravity;
             while (!gravity) {
-                term::prompt_line("Gravity in meters/sec^2 (Earth=9.8)", "9.8", out);
+                term::show_cursor(out, pos.first+4, pos.second+2);
                 std::cout.flush();
                 gravity = term::try_get_or(std::cin, 9.8);
             }
@@ -409,11 +452,8 @@ void io_thread(UserInputRequest* user_input_request) {
 }
 
 
-int main() {
+int main(int argc, char* argv[]) {
     UserInputRequest user_input_request;
-    std::thread t(io_thread, &user_input_request);
-    t.detach();
-
     Random rand;
     GameState gs;
     {
@@ -421,6 +461,10 @@ int main() {
         gs.w = tw;
         gs.h = th - height_ui;
     }
+
+    std::thread t(io_thread, &user_input_request);
+    t.detach();
+
     gs.SetState(State::Welcome);
     {
         char c = user_input_request.RequestAndWait<char>();
