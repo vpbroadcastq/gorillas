@@ -154,12 +154,12 @@ void render_game_over_screen(render_target& rt, const GameState& gs) {
     vert_offset += 2;
 
     std::string s;
-    std::format_to(std::back_inserter(s), "{}: {}", gs.p1.name, gs.p1.score);
+    std::format_to(std::back_inserter(s), "{}: {}", gs.p1name, gs.p1_score);
     write_centered_text(rt, vert_offset, s);
     ++vert_offset;
     s.clear();
 
-    std::format_to(std::back_inserter(s), "{}: {}", gs.p2.name, gs.p2.score);
+    std::format_to(std::back_inserter(s), "{}: {}", gs.p2name, gs.p2_score);
     write_centered_text(rt, vert_offset, s);
     vert_offset += 2;
     
@@ -186,7 +186,7 @@ std::pair<int,int> render_name_grav_pts_intro_screen(render_target& rt) {
     write_text(rt, vert_offset, right_edge_of_prompt-std::ssize(prompt_player2), prompt_player2);
     ++vert_offset;
 
-    std::string_view prompt_pts = "Play to how many total points [3]:";
+    std::string_view prompt_pts = "Points to win [3]:";
     write_text(rt, vert_offset, right_edge_of_prompt-std::ssize(prompt_pts), prompt_pts);
     ++vert_offset;
 
@@ -200,8 +200,7 @@ std::pair<int,int> render_name_grav_pts_intro_screen(render_target& rt) {
 
 // Draws the full screen (city and full "status bar" below it, including the input fields)
 // TODO:  Lots of hardcoded numbers here...
-// TODO:  Why is banana not a member on GameState?
-void draw_frame2(render_target& rt, const GameState& gs, std::optional<Point> banana, std::string_view msg) {
+void draw_frame2(render_target& rt, const GameState& gs, std::string_view msg) {
     // City
     // Score/status line
     // Blank
@@ -226,37 +225,38 @@ void draw_frame2(render_target& rt, const GameState& gs, std::optional<Point> ba
 
     // Gorillas
     // TODO:  Explicit captures
-    auto draw_gorilla = [&](const Player &p) {
-        int x = p.pos.x, y = p.pos.y;
-        if (y >= 0 && y < gs.h && x >= 0 && x < gs.w) {
+    auto draw_gorilla = [&gs, &rt](const Point& p) {
+        int x = p.x;
+        int y = p.y;
+        if (y >= 0 && y < gs.city.h && x >= 0 && x < gs.city.w) {
             rt.set_pixel(y,x,'G');
         }
-        if (y >= 0 && y < gs.h && x + 1 >= 0 && x + 1 < gs.w) {
+        if (y >= 0 && y < gs.city.h && x + 1 >= 0 && x + 1 < gs.city.w) {
             rt.set_pixel(y,x+1,'G');
         }
-        if (y + 1 >= 0 && y + 1 < gs.h && x >= 0 && x < gs.w) {
+        if (y + 1 >= 0 && y + 1 < gs.city.h && x >= 0 && x < gs.city.w) {
             rt.set_pixel(y+1,x,'G');
         }
     };
-    draw_gorilla(gs.p1);
-    draw_gorilla(gs.p2);
+    draw_gorilla(gs.p1_pos);
+    draw_gorilla(gs.p2_pos);
 
     // Banana
-    if (banana) {
+    /*if (banana) {
         auto [bx, by] = *banana;
-        if (by >= 0 && by < gs.h && bx >= 0 && bx < gs.w) {
+        if (by >= 0 && by < gs.city.h && bx >= 0 && bx < gs.city.w) {
             rt.set_pixel(by,bx,'o');
         }
-    }
+    }*/
 
     // UI row directly below the city ("status bar")
     // TODO:  std::format?
-    std::span<char>::iterator it = std::format_to(rt.get_row(gs.h-1).begin(), "{} {} | {} {} | wind={} | grav={} | {}",
-        gs.p1.name, gs.p1.score, gs.p2.name, gs.p2.score, gs.wind, gs.gravity, msg);
+    std::span<char>::iterator it = std::format_to(rt.get_row(gs.city.h-1).begin(), "{} {} | {} {} | wind={} | grav={} | {}",
+        gs.p1name, gs.p1_score, gs.p2name, gs.p2_score, gs.wind, gs.gravity, msg);
 
-    std::format_to(rt.get_row(gs.h+1).begin(), "{}'s turn.", (gs.current_player == 1) ? gs.p1.name : gs.p2.name);
-    std::format_to(rt.get_row(gs.h+2).begin(), "Angle (degrees 0-180) [45.0]:  ");
-    std::format_to(rt.get_row(gs.h+3).begin(), "Velocity [6.0]:  ");
+    std::format_to(rt.get_row(gs.city.h+1).begin(), "{}'s turn.", (gs.current_player == 1) ? gs.p1name : gs.p2name);
+    std::format_to(rt.get_row(gs.city.h+2).begin(), "Angle (degrees 0-180) [45.0]:  ");
+    std::format_to(rt.get_row(gs.city.h+3).begin(), "Velocity [6.0]:  ");
 }
 
 
@@ -277,26 +277,25 @@ void draw_frame2(render_target& rt, const GameState& gs, std::optional<Point> ba
 // do something similar to this.
 // TODO:  We're using an IOut but we have to std::flush in recognition of the fact that it's actually
 // std::out...
-// TODO:  The GameState should be passed into io_thread.  None of this global bs.  
-void io_thread(UserInputRequest* user_input_request) {
-    uint64_t last_version_seen {0};
-    auto is_new_version = [&last_version_seen] {
-        return GameState::shared_.version_ > last_version_seen;
+
+void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
+    std::shared_ptr<const GameState> gs = gsp->Get();
+    auto has_new_version = [&gsp, &gs]()->bool {
+        return gsp->Get() != gs;
     };
 
-    // TODO:  Annoying that i have to lock this outside the loop.  Need a better strat here
-    std::unique_lock<std::mutex> lk(GameState::shared_gs_mtx_);
-    render_target rt(GameState::shared_.w, GameState::shared_.h+height_ui);
-    lk.unlock();
+    render_target rt(gs->city.w, gs->city.h+height_ui);
     while (true) {
         // Sleep until the gamestate changes.  Create a local copy and then work with the copy
-        std::unique_lock<std::mutex> lk(GameState::shared_gs_mtx_);
-        GameState::cv_.wait(lk, is_new_version);
-        GameState gs = GameState::shared_;
+        std::unique_lock<std::mutex> lk(gsp->mtx_);
+        gsp->cv_.wait(lk, has_new_version);
+        gs = gsp->Get();
         lk.unlock();
-        last_version_seen = gs.version_;
+        if (!gs) {
+            std::abort();
+        }
 
-        if (gs.state == State::Welcome) {
+        if (gs->state == State::Welcome) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             term::hide_cursor(out);
             //write_intro_screen(gs.w, out);
@@ -313,7 +312,7 @@ void io_thread(UserInputRequest* user_input_request) {
             std::get<AnyKeyRq>(rq).p->set_value(' '); // Dummy value; the key the user pressed doesn't matter
             term::show_cursor(out);
             std::cout.flush();            
-        } else if (gs.state == State::PromptNamesGravPts) {
+        } else if (gs->state == State::PromptNamesGravPts) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             DataRq rq = user_input_request->WaitForRequest();
             if (!std::holds_alternative<NamesGravPtsRq>(rq)) {
@@ -353,21 +352,21 @@ void io_thread(UserInputRequest* user_input_request) {
                 .pts_to_win = *pts
             };
             std::get<NamesGravPtsRq>(rq).p->set_value(std::move(ngp));
-        } else if (gs.state == State::NewRound) {
+        } else if (gs->state == State::NewRound) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             DataRq rq = user_input_request->WaitForRequest();
             if (!std::holds_alternative<AnyKeyRq>(rq)) {
                 std::abort();
             }
             rt.set_bounding_markers();
-            draw_frame2(rt, gs, std::nullopt, "New round (press any key)");
+            draw_frame2(rt, *gs, "New round (press any key)");
             std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
             term::hide_cursor(out);
             std::cout.flush();
             
             term::wait_any_key();
             std::get<AnyKeyRq>(rq).p->set_value(' '); // Dummy value; the key the user pressed doesn't matter
-        } else if (gs.state == State::PromptAngleVelocity) {
+        } else if (gs->state == State::PromptAngleVelocity) {
             DataRq rq = user_input_request->WaitForRequest();
             if (!std::holds_alternative<AngleVelRq>(rq)) {
                 std::abort();
@@ -375,7 +374,7 @@ void io_thread(UserInputRequest* user_input_request) {
 
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             rt.set_bounding_markers();
-            draw_frame2(rt, gs, std::nullopt, {});
+            draw_frame2(rt, *gs, {});
             std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
             term::hide_cursor(out);
             std::cout.flush();
@@ -385,14 +384,14 @@ void io_thread(UserInputRequest* user_input_request) {
             // to turn arena coordinates and ui coordinates (ie, the below-arena area) into absolute
             // screen coordinates.
             // TODO:  The 3 is trial and error.  Need to make this way more robust.
-            term::show_cursor(out, gs.h+3, 31);
+            term::show_cursor(out, gs->city.h+3, 31);
             std::cout.flush();
             std::optional<double> angle {};
             while (!angle) {
                 std::cout.flush();
                 angle = term::try_get_or(std::cin, 45.0);
             }
-            term::show_cursor(out, gs.h+4, 18);
+            term::show_cursor(out, gs->city.h+4, 18);
             std::cout.flush();
             std::optional<double> velocity {};
             while (!velocity) {
@@ -406,34 +405,82 @@ void io_thread(UserInputRequest* user_input_request) {
             };
             term::hide_cursor(out);
             std::get<AngleVelRq>(rq).p->set_value(av);
-        } else if (gs.state == State::PlayerThrowing) {
+        /*} else if (gs->state == State::PlayerThrowing) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};
-            draw_frame2(rt, gs, *gs.banana_pos, gs.current_player == 1 ? "P1 throwing" : "P2 throwing");
+            draw_frame2(rt, *gs, gs->current_player == 1 ? "P1 throwing" : "P2 throwing");
             std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
             term::hide_cursor(out);
-            std::cout.flush();
-        } else if (gs.state == State::ThrowResult) {
+            std::cout.flush();*/
+        } else if (gs->state == State::ThrowResult) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};
-            if (gs.last_hit_result == HitResult::HitPlayer1 || gs.last_hit_result == HitResult::HitPlayer2) {
-                const char* msg = (gs.player_hit == 1) ? "P1 hit!" : "P2 hit!";
-                draw_frame2(rt, gs, std::nullopt, msg);
-            } else if (gs.last_hit_result == HitResult::Offscreen) {
-                draw_frame2(rt, gs, std::nullopt, "Miss (offscreen)");
-            } else if (gs.last_hit_result == HitResult::HitBuilding) {
-                draw_frame2(rt, gs, std::nullopt, "Hit building");
+            term::hide_cursor(out);
+            draw_frame2(rt, *gs, gs->current_player == 1 ? "P1 throwing" : "P2 throwing");
+            std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
+            std::cout.flush();
+            std::this_thread::sleep_for(std::chrono::milliseconds{500});
+            
+            // Animate the throw
+            const double dt = 0.12;
+            BananaTrajectory traj = gs->last_throw_result->traj;
+            std::optional<Point> banana_pos_previous {};
+            bool exit = false;
+            for (int steps = 0; steps < 2000; ++steps) {
+                Point banana_pos = traj.Step(dt);
+                if (banana_pos_previous) {
+                    rt.set_pixel(banana_pos_previous->x, banana_pos_previous->y, ' ');
+                }
+                rt.set_pixel(banana_pos.x, banana_pos.y, 'o');
+
+                if (banana_pos.x < 0 || banana_pos.x >= gs->city.w || banana_pos.y < 0 || banana_pos.y >= gs->city.h - 1) {
+                    //return HitResult::Offscreen;
+                    exit = true;
+                }
+
+                if (gs->city.is_solid(banana_pos.x, banana_pos.y)) {
+                    //return HitResult::HitBuilding;
+                    exit = true;
+                }
+
+                if (rect_hit(banana_pos, gs->p1_pos, 2, 2)) {
+                    //return HitResult::HitPlayer1;
+                    exit = true;
+                }
+                if (rect_hit(banana_pos, gs->p2_pos, 2, 2)) {
+                    //return HitResult::HitPlayer2;
+                    exit = true;
+                }
+                banana_pos_previous = banana_pos;
+
+                std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
+                std::cout.flush();
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                if (exit) {
+                    break;
+                }
+            }
+
+            // TODO:  gs->last_throw_result is an optional that could be empty
+            if (gs->last_throw_result->outcome == ThrowResult::Outcome::HitPlayer1) {
+                draw_frame2(rt, *gs, "P1 hit!");
+            }else if (gs->last_throw_result->outcome == ThrowResult::Outcome::HitPlayer2) {
+                draw_frame2(rt, *gs, "P2 hit!");
+            } else if (gs->last_throw_result->outcome == ThrowResult::Outcome::Offscreen) {
+                draw_frame2(rt, *gs, "Miss (offscreen)");
+            } else if (gs->last_throw_result->outcome == ThrowResult::Outcome::HitBuilding) {
+                draw_frame2(rt, *gs, "Hit building");
             } else {
-                draw_frame2(rt, gs, std::nullopt, "????????");
+                draw_frame2(rt, *gs, "????????");
             }
 
             std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
-            term::hide_cursor(out);
+            //term::hide_cursor(out);
             std::cout.flush();
             // Pause while the result odf the throw is displayed on the status bar
             std::this_thread::sleep_for(std::chrono::seconds {2});
             std::cout.flush();
-        } else if (gs.state == State::GameOver) {
+        } else if (gs->state == State::GameOver) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};
-            render_game_over_screen(rt, gs);
+            render_game_over_screen(rt, *gs);
             std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
             term::hide_cursor(out);
             std::cout.flush();
@@ -453,36 +500,40 @@ void io_thread(UserInputRequest* user_input_request) {
 int main(int argc, char* argv[]) {
     UserInputRequest user_input_request;
     Random rand;
+    GameStatePublisher gsp;
     GameState gs;
     {
+        // TODO:  Ideally the exe code would never modify GameState direcly.  Game thread should request this data
         auto [tw, th] = term::term_size();
-        gs.w = tw;
-        gs.h = th - height_ui;
+        gs.city.w = tw;
+        gs.city.h = th - height_ui;
     }
-
-    std::thread t(io_thread, &user_input_request);
+    
+    std::thread t(io_thread, &user_input_request, &gsp);
     t.detach();
 
-    gs.SetState(State::Welcome);
+    gs.state = State::Welcome;
+    gsp.Update(std::make_shared<GameState>(gs));
     {
         char c = user_input_request.RequestAndWait<char>();
     }
 
     // TODO:  Should getting this info be considered part of the core game and moved into the play_match
     // and the library?
-    gs.SetState(State::PromptNamesGravPts);
+    gs.state = State::PromptNamesGravPts;
     NamesGravPts ngp = user_input_request.RequestAndWait<NamesGravPts>();
-    gs.p1.name = std::move(ngp.player1_name);
-    gs.p2.name = std::move(ngp.player2_name);
-    gs.to_win = *ngp.pts_to_win; // TODO:  Why optional?
+    gs.p1name = std::move(ngp.player1_name);
+    gs.p2name = std::move(ngp.player2_name);
+    gs.pts_to_win = *ngp.pts_to_win; // TODO:  Why optional?
     gs.gravity = *ngp.gravity; // TODO:  Why optional?
+    gs.p1_score = 0;
+    gs.p2_score = 0;
+    gsp.Update(std::make_shared<GameState>(gs));
 
-    gs.p1.score = 0;
-    gs.p2.score = 0;
+    play_match(gsp, rand, user_input_request);
 
-    play_match(gs, rand, user_input_request);
-
-    gs.SetState(State::GameOver);
+    gs.state = State::GameOver;
+    gsp.Update(std::make_shared<GameState>(gs));
     {
         char c = user_input_request.RequestAndWait<char>();
     }
