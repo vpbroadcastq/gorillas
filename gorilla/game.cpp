@@ -24,8 +24,18 @@
 //
 // TODO:  Probably this needs to subsume the initial setup of collectung usernames, gravity,
 // number of turns, etc?  Should that be considered part of the core game or not?
-void play_match(GameStatePublisher& gsh, IRandom& rand, UserInputRequest& user_input_request) {
-    GameState gs = *(gsh.Get());  // Note: COPY
+void play_match(GameStatePublisher& gsp, IRandom& rand, UserInputRequest& user_input_request) {
+    GameState gs = *(gsp.Get());  // Note: COPY
+
+    gs.state = State::PromptNamesGravPts;
+    gsp.Update(std::make_shared<GameState>(gs));
+    NamesGravPts ngp = user_input_request.RequestAndWait<NamesGravPts>();
+    gs.p1name = std::move(ngp.player1_name);
+    gs.p2name = std::move(ngp.player2_name);
+    gs.pts_to_win = *ngp.pts_to_win; // TODO:  Why optional?
+    gs.gravity = *ngp.gravity; // TODO:  Why optional?
+    gs.p1_score = 0;
+    gs.p2_score = 0;
 
     while (gs.p1_score < gs.pts_to_win && gs.p2_score < gs.pts_to_win) {
         // TODO:  Super weird.  Because the ui thread is what sets w and h it does so into a not
@@ -36,8 +46,8 @@ void play_match(GameStatePublisher& gsh, IRandom& rand, UserInputRequest& user_i
         gs.p1_pos = gorilla_positions.first;
         gs.p2_pos = gorilla_positions.second;
         gs.current_player = 1;
-        gs.state = State::NewRound;  // TODO:  This is really "New game" not "New round"... no it isn't?
-        gsh.Update(std::make_shared<GameState>(gs));
+        gs.state = State::NewRound;
+        gsp.Update(std::make_shared<GameState>(gs));
         {
             // Wait for the ui thread to give the ok to start
             char c = user_input_request.RequestAndWait<char>();
@@ -58,13 +68,13 @@ void play_match(GameStatePublisher& gsh, IRandom& rand, UserInputRequest& user_i
             gs.current_angle.reset();
             gs.current_velocity.reset();
             gs.state = State::PromptAngleVelocity;
-            gsh.Update(std::make_shared<GameState>(gs));
+            gsp.Update(std::make_shared<GameState>(gs));
             {
                 AngleVel av = user_input_request.RequestAndWait<AngleVel>();
                 gs.current_angle = av.angle;
                 gs.current_velocity = av.velocity;
             }
-            // TODO:  Technically at this point the ui thread is probably diosplaying the correct angle and velocity
+            // TODO:  Technically at this point the ui thread is probably displaying the correct angle and velocity
             //        but its gs object is out of date wrt these parameters.  This is a general problem with any user
             //        input that affects gs directly.
 
@@ -79,7 +89,7 @@ void play_match(GameStatePublisher& gsh, IRandom& rand, UserInputRequest& user_i
                 //victory_dance(gs, 1);
             }
             gs.state = State::ThrowResult;
-            gsh.Update(std::make_shared<GameState>(gs));
+            gsp.Update(std::make_shared<GameState>(gs));
 
             // TODO:  I don't think the game should sleep here; that is the job of the ui thread (if it wants
             // to linger on whatever display state is associated with ThrowResult).  What needs to happen though
@@ -89,6 +99,12 @@ void play_match(GameStatePublisher& gsh, IRandom& rand, UserInputRequest& user_i
             // for the ui thread to give the go ahead, not just sleep for 300 msec.
             std::this_thread::sleep_for(std::chrono::milliseconds(300));
         }
+    }
+
+    gs.state = State::GameOver;
+    gsp.Update(std::make_shared<GameState>(gs));
+    {
+        char c = user_input_request.RequestAndWait<char>();
     }
 }
 
@@ -249,7 +265,7 @@ Vec get_initial_scaled_velocity(double angle_deg, double velocity) {
 
 // TODO:  shooter, angle_deg, velocity are all data on GameState.  Why the duplicate parameters?
 ThrowResult throw_banana(const GameState& gs) {
-    //GameState gs = *(gsh.Get());
+    //GameState gs = *(gsp.Get());
     int shooter = *gs.current_player;
     double angle_deg = *gs.current_angle;
     double velocity = *gs.current_velocity;
@@ -272,8 +288,8 @@ ThrowResult throw_banana(const GameState& gs) {
         double y0 = gs.p1_pos.y - 1;  // TODO:  Why -1?
         init_pos = Point{.x=static_cast<int>(std::lround(x0)), .y=static_cast<int>(std::lround(y0))};  // TODO:  lround()??
     } else {
-        double x0 = gs.p1_pos.x + 1;  // TODO:  Why +1?
-        double y0 = gs.p1_pos.y - 1;  // TODO:  Why -1?
+        double x0 = gs.p2_pos.x + 1;  // TODO:  Why +1?
+        double y0 = gs.p2_pos.y - 1;  // TODO:  Why -1?
         init_pos = Point{.x=static_cast<int>(std::lround(x0)), .y=static_cast<int>(std::lround(y0))};
     }
 

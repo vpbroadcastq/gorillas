@@ -88,6 +88,12 @@ public:
         int y = static_cast<int>(std::lround(y_));
         return Point{.x=x, .y=y};
     }
+
+    void Reset() {
+        x_ = 0.0;
+        y_ = 0.0;
+        t_ = 0.0;
+    }
 };
 
 struct ThrowResult {
