@@ -82,22 +82,15 @@ void play_match(GameStatePublisher& gsp, IRandom& rand, UserInputRequest& user_i
             if (gs.last_throw_result->outcome == ThrowResult::Outcome::HitPlayer1) {
                 gs.p2_score++;
                 hit_player = true;
-                //victory_dance(gs, 3 - *gs.current_player);
             } else if (gs.last_throw_result->outcome == ThrowResult::Outcome::HitPlayer2) {
                 gs.p1_score++;
                 hit_player = true;
-                //victory_dance(gs, 1);
             }
             gs.state = State::ThrowResult;
             gsp.Update(std::make_shared<GameState>(gs));
+            char c = user_input_request.RequestAndWait<char>();  // Wait for ui to ack the ThrowResult state
 
-            // TODO:  I don't think the game should sleep here; that is the job of the ui thread (if it wants
-            // to linger on whatever display state is associated with ThrowResult).  What needs to happen though
-            // is to ensure that the ui picks up the transition from throwing to ThrowResult.  I am not sure if a
-            // rapid transition between ThrowResult and PromptAngleVelocity for the next round will always be
-            // caught by the ui thread.  There needs to be some synchronization; the game thread needs to wait
-            // for the ui thread to give the go ahead, not just sleep for 300 msec.
-            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            //std::this_thread::sleep_for(std::chrono::milliseconds(300));
         }
     }
 

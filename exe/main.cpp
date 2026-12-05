@@ -270,7 +270,6 @@ void draw_frame2(render_target& rt, const GameState& gs, std::string_view msg) {
     }*/
 
     // UI row directly below the city ("status bar")
-    // TODO:  std::format?
     std::span<char>::iterator it = std::format_to(rt.get_row(gs.city.h-1).begin(), "{} {} | {} {} | wind={} | grav={} | {}",
         gs.p1name, gs.p1_score, gs.p2name, gs.p2_score, gs.wind, gs.gravity, msg);
 
@@ -307,7 +306,8 @@ void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
         return gsp->Get() != gs;
     };
 
-    std::optional<render_target> rt; //(gs->city.w, gs->city.h+height_ui);
+    // optional because it has to be initialized later, once the dimensions have been put into GameState
+    std::optional<render_target> rt;
     while (true) {
         // Sleep until the gamestate changes.  Create a local copy and then work with the copy
         std::unique_lock<std::mutex> lk(gsp->mtx_);
@@ -322,8 +322,6 @@ void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             term::hide_cursor(out);
             rt = render_target(gs->city.w, gs->city.h+height_ui);
-            //write_intro_screen(gs.w, out);
-            
             render_intro_screen(*rt);
             rt->set_bounding_markers();
             std::ranges::copy(rt->get_all(), std::ostream_iterator<char>(std::cout));
@@ -403,10 +401,6 @@ void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
             term::hide_cursor(out);
             std::cout.flush();
             // Angle input
-            // TODO:  Note that in `draw_frame`, even though the angle prompt is on buf[gs.h+n] but
-            // that does not mean that line n is where the prompt is.  I need some sort of mapping function
-            // to turn arena coordinates and ui coordinates (ie, the below-arena area) into absolute
-            // screen coordinates.
             // TODO:  The 3 is trial and error.  Need to make this way more robust.
             term::show_cursor(out, gs->city.h+3, 31);
             std::cout.flush();
@@ -429,13 +423,15 @@ void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
             };
             term::hide_cursor(out);
             std::get<AngleVelRq>(rq).p->set_value(av);
-        /*} else if (gs->state == State::PlayerThrowing) {
-            Out out{std::ostreambuf_iterator<char>(std::cout)};
-            draw_frame2(rt, *gs, gs->current_player == 1 ? "P1 throwing" : "P2 throwing");
-            std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
-            term::hide_cursor(out);
-            std::cout.flush();*/
         } else if (gs->state == State::ThrowResult) {
+            // Dummy request issued by the game thread to ensure that the ui acks the Throwresult state.  Without
+            // this, the game thread could proceed through ThrowResult and to the next PromptAngleVel; if the
+            // ui was asleep, it would miss this transition.
+            DataRq rq = user_input_request->WaitForRequest();
+            if (!std::holds_alternative<AnyKeyRq>(rq)) {
+                std::abort();
+            }
+            std::get<AnyKeyRq>(rq).p->set_value(' '); // Tell the game thread to proceed
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             term::hide_cursor(out);
             draw_frame2(*rt, *gs, gs->current_player == 1 ? "P1 throwing" : "P2 throwing");
@@ -457,21 +453,17 @@ void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
                 rt->set_pixel(banana_pos, 'o');
 
                 if (banana_pos.x < 0 || banana_pos.x >= gs->city.w || banana_pos.y < 0 || banana_pos.y >= gs->city.h - 1) {
-                    //return HitResult::Offscreen;
                     exit = true;
                 }
 
                 if (gs->city.is_solid(banana_pos.x, banana_pos.y)) {
-                    //return HitResult::HitBuilding;
                     exit = true;
                 }
 
                 if (rect_hit(banana_pos, gs->p1_pos, 2, 2)) {
-                    //return HitResult::HitPlayer1;
                     exit = true;
                 }
                 if (rect_hit(banana_pos, gs->p2_pos, 2, 2)) {
-                    //return HitResult::HitPlayer2;
                     exit = true;
                 }
                 banana_pos_previous = banana_pos;
@@ -498,9 +490,8 @@ void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
             }
 
             std::ranges::copy(rt->get_all(), std::ostream_iterator<char>(std::cout));
-            //term::hide_cursor(out);
             std::cout.flush();
-            // Pause while the result odf the throw is displayed on the status bar
+            // Pause while the result of the throw is displayed on the status bar
             std::this_thread::sleep_for(std::chrono::seconds {2});
             std::cout.flush();
         } else if (gs->state == State::GameOver) {
