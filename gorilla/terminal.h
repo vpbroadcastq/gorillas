@@ -14,7 +14,7 @@
 namespace term {
 
 // TODO:  Do i need to provide some sort of tty_atexit to make sure that the terminal state is
-   // restored if we exit unexpectedly while manipulating termios in some weird way?
+// restored if we exit unexpectedly while manipulating termios in some weird way?
 
 // RAII type to set terminal state to "raw" mode and restore the initial state on destruction
 class RawMode {

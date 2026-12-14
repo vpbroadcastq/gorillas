@@ -21,26 +21,20 @@ void play_match(GameStatePublisher& gsp, IRandom& rand, UserInputRequest& user_i
 
     gs.state = State::Welcome;
     gsp.Update(std::make_shared<GameState>(gs));
-    {
-        ArenaParams arena = user_input_request.RequestAndWait<ArenaParams>();
-        gs.city.w = arena.w;
-        gs.city.h = arena.h;
-    }
+    ArenaParams arena = user_input_request.RequestAndWait<ArenaParams>();
 
     gs.state = State::PromptNamesGravPts;
     gsp.Update(std::make_shared<GameState>(gs));
     NamesGravPts ngp = user_input_request.RequestAndWait<NamesGravPts>();
     gs.p1name = std::move(ngp.player1_name);
     gs.p2name = std::move(ngp.player2_name);
-    gs.pts_to_win = *ngp.pts_to_win; // TODO:  Why optional?
-    gs.gravity = *ngp.gravity; // TODO:  Why optional?
+    gs.pts_to_win = ngp.pts_to_win;
+    gs.gravity = ngp.gravity;
     gs.p1_score = 0;
     gs.p2_score = 0;
 
     while (gs.p1_score < gs.pts_to_win && gs.p2_score < gs.pts_to_win) {
-        // TODO:  Super weird.  Because the ui thread is what sets w and h it does so into a not
-        // properly constructed city on the GameState.
-        gs.city = make_city(gs.city.w, gs.city.h, rand);
+        gs.city = make_city(arena.w, arena.h, rand);
         gs.wind = make_wind(rand);
         std::pair<Point,Point> gorilla_positions = place_gorillas(gs, rand);
         gs.p1_pos = gorilla_positions.first;

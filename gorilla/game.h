@@ -44,12 +44,6 @@ struct City {
     }
 };
 
-/*struct Player {
-    std::string name;
-    Point pos; // top-left of the gorilla sprite
-    int score = 0;
-};*/
-
 
 class BananaTrajectory {
     // Initial
@@ -122,19 +116,21 @@ enum class State {
     GameOver,
 };
 
+// The dimensions of the arena.  Chosen by the client, which may or may not want to devote the
+// whole screen to it
 struct ArenaParams {
-    int w;
-    int h;
+    int w {};
+    int h {};
 };
 struct NamesGravPts {
     std::string player1_name;
     std::string player2_name;
-    std::optional<double> gravity;
-    std::optional<int> pts_to_win;
+    double gravity {};
+    int pts_to_win {};
 };
 struct AngleVel {
-    std::optional<double> angle;
-    std::optional<double> velocity;
+    double angle {};
+    double velocity {};
 };
 
 // "Request"??
@@ -184,36 +180,6 @@ public:
     }
 };
 
-// Overall game config.  Set at startup and not changed subsequently.
-/*struct GameConfig {
-    std::string p1name {"Player 1"};
-    std::string p2name {"Player 2"};
-    double gravity {9.8};
-    int pts_to_win {3};
-};
-
-// Changes each turn (the city changes each turn if buildings can be damaged)
-struct TurnState {
-    std::optional<int> current_player;
-    std::optional<double> current_angle;
-    std::optional<double> current_velocity;
-    int p1_score {0};
-    int p2_score {0};
-    std::optional<int> player_hit;  // The idx of the player that has just been hit; DOES THIS BELONG HERE???
-    std::optional<HitResult> last_hit_result;
-};
-
-struct IntraTurnState {
-    std::optional<Point> banana_pos;
-};
-
-// Changes each round
-struct RoundState {
-    City city_ {};
-    int wind_;
-    Point p1_pos_ {};
-    Point p2_pos_ {};
-};*/
 
 // TODO:  Move this back to private.h
 // True if the point p is inside the rectangle defined by Point tl, int w, int h.  The parameter tl
@@ -233,11 +199,12 @@ public:
 
     // Set at the start of each round, but constant within the round
     City city {};
-    int wind;
+    int wind {};
     Point p1_pos {};
     Point p2_pos {};
 
-    // Set at the start of each turn, but constant within the turn
+    // Set at the start of each turn, but constant within the turn.  They are optional's so they
+    // can be reset at the start of each turn
     std::optional<int> current_player;
     std::optional<double> current_angle;
     std::optional<double> current_velocity;
@@ -246,29 +213,17 @@ public:
     std::optional<ThrowResult> last_throw_result;
 
     State state {State::Initializing};
-
-    // TODO:  If i'm expected to call SetState every time i update data in this struct, maybe the data
-    // should be protected by setters and the setters should do this.
-    /*State SetState(State s) {
-        {
-            std::scoped_lock lk(mtx_);
-            ++version_;
-            state_ = s;
-        }
-        GameState::cv_.notify_all();
-        return state_;
-    }*/
 };
 
 
 // TODO:  Could this hold the State enum variable and the cv directly?
 //        Since Update() needs to be called every time the state_ is updated that would make a lot of sense...
+// TODO:  This design only works if it's ok for the observer thread to miss states, since nothing prevents
+//        multiple updates in rapid succession.
 class GameStatePublisher {
     std::atomic<std::shared_ptr<GameState>> state_;
 
-    public:  //TODO:  These should not be public...
-    // int64_t version_ {0}; // TODO:  Is this actually needed?
-    // TODO:  Any way to have these not static?
+    public:  // TODO:  Shound not be public
     std::mutex mtx_;
     std::condition_variable cv_;
 

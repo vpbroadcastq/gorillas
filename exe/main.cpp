@@ -516,18 +516,15 @@ void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
 }
 
 
-// TODO:  Probably the client should not modify the same state
+
 int main(int argc, char* argv[]) {
     UserInputRequest user_input_request;
-    Random rand;
-    
     GameStatePublisher gsp;
     std::thread t(io_thread, &user_input_request, &gsp);
     t.detach();
 
+    Random rand;
     play_match(gsp, rand, user_input_request);
-
-    
 
     return 0;
 }
