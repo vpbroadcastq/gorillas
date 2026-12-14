@@ -12,20 +12,20 @@
 
 
 
-// TODO:  Shouldn't be global like this; should be passed around with the GameState object
-//GameState GameState::shared_;
-//std::mutex GameState::shared_gs_mtx_;
-//std::condition_variable GameState::cv_;
-
-
-
 //
 // Main gamne loop
 //
-// TODO:  Probably this needs to subsume the initial setup of collectung usernames, gravity,
-// number of turns, etc?  Should that be considered part of the core game or not?
 void play_match(GameStatePublisher& gsp, IRandom& rand, UserInputRequest& user_input_request) {
-    GameState gs = *(gsp.Get());  // Note: COPY
+    // Local copy of GameState owned by the game thread.  This is updated and then copied into gsp
+    GameState gs {};
+
+    gs.state = State::Welcome;
+    gsp.Update(std::make_shared<GameState>(gs));
+    {
+        ArenaParams arena = user_input_request.RequestAndWait<ArenaParams>();
+        gs.city.w = arena.w;
+        gs.city.h = arena.h;
+    }
 
     gs.state = State::PromptNamesGravPts;
     gsp.Update(std::make_shared<GameState>(gs));
@@ -88,9 +88,10 @@ void play_match(GameStatePublisher& gsp, IRandom& rand, UserInputRequest& user_i
             }
             gs.state = State::ThrowResult;
             gsp.Update(std::make_shared<GameState>(gs));
-            char c = user_input_request.RequestAndWait<char>();  // Wait for ui to ack the ThrowResult state
-
-            //std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            {
+                // Wait for ui to ack the ThrowResult state
+                [[maybe_unused]] char c = user_input_request.RequestAndWait<char>();
+            }
         }
     }
 
@@ -179,8 +180,6 @@ int make_wind(IRandom& rand) {
 }
 
 
-// TODO:  Return gorilla positions?  Make it work like make_wind?
-// TODO:  This should just return a pair of points and take GameState by const&
 std::pair<Point,Point> place_gorillas(const GameState& gs, IRandom& rand) {
     int w = gs.city.w;
     int h = gs.city.h;
@@ -230,8 +229,6 @@ std::pair<Point,Point> place_gorillas(const GameState& gs, IRandom& rand) {
     };
 
     return std::pair{place(left_idx), place(right_idx)};
-    //gs.p1_pos = 
-    //gs.p2_pos = ;
 }
 
 
@@ -256,7 +253,6 @@ Vec get_initial_scaled_velocity(double angle_deg, double velocity) {
 }
 
 
-// TODO:  shooter, angle_deg, velocity are all data on GameState.  Why the duplicate parameters?
 ThrowResult throw_banana(const GameState& gs) {
     //GameState gs = *(gsp.Get());
     int shooter = *gs.current_player;

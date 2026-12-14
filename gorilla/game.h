@@ -122,6 +122,10 @@ enum class State {
     GameOver,
 };
 
+struct ArenaParams {
+    int w;
+    int h;
+};
 struct NamesGravPts {
     std::string player1_name;
     std::string player2_name;
@@ -142,8 +146,9 @@ struct Rq {
 using AnyKeyRq = Rq<char>;
 using NamesGravPtsRq = Rq<NamesGravPts>;
 using AngleVelRq = Rq<AngleVel>;
+using ArenaParamsRq = Rq<ArenaParams>;
 
-using DataRq = std::variant<AnyKeyRq,NamesGravPtsRq,AngleVelRq>;
+using DataRq = std::variant<ArenaParamsRq,AnyKeyRq,NamesGravPtsRq,AngleVelRq>;
 
 class UserInputRequest {
     std::queue<DataRq> q_;

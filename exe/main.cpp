@@ -321,17 +321,20 @@ void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
         if (gs->state == State::Welcome) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             term::hide_cursor(out);
-            rt = render_target(gs->city.w, gs->city.h+height_ui);
+            DataRq rq = user_input_request->WaitForRequest();
+            if (!std::holds_alternative<ArenaParamsRq>(rq)) {
+                std::abort();
+            }
+            auto [tw, th] = term::term_size();
+            std::get<ArenaParamsRq>(rq).p->set_value(ArenaParams{.w=tw, .h=th-height_ui});
+
+            rt = render_target(tw, th);
             render_intro_screen(*rt);
             rt->set_bounding_markers();
             std::ranges::copy(rt->get_all(), std::ostream_iterator<char>(std::cout));
             std::cout.flush();
-            DataRq rq = user_input_request->WaitForRequest();
-            if (!std::holds_alternative<AnyKeyRq>(rq)) {
-                std::abort();
-            }
-            term::wait_any_key();
-            std::get<AnyKeyRq>(rq).p->set_value(' '); // Dummy value; the key the user pressed doesn't matter
+            term::wait_any_key();            
+
             term::show_cursor(out);
             std::cout.flush();            
         } else if (gs->state == State::PromptNamesGravPts) {
@@ -521,20 +524,6 @@ int main(int argc, char* argv[]) {
     GameStatePublisher gsp;
     std::thread t(io_thread, &user_input_request, &gsp);
     t.detach();
-
-    
-    GameState gs;
-    {
-        // TODO:  Ideally the exe code would never modify GameState direcly.  Game thread should request this data
-        auto [tw, th] = term::term_size();
-        gs.city.w = tw;
-        gs.city.h = th - height_ui;
-    }
-    gs.state = State::Welcome;
-    gsp.Update(std::make_shared<GameState>(gs));
-    {
-        [[maybe_unused]] char c = user_input_request.RequestAndWait<char>();
-    }
 
     play_match(gsp, rand, user_input_request);
 
