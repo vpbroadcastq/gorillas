@@ -217,34 +217,34 @@ public:
 };
 
 
-// TODO:  Could this hold the State enum variable and the cv directly?
-//        Since Update() needs to be called every time the state_ is updated that would make a lot of sense...
-// TODO:  This design only works if it's ok for the observer thread to miss states, since nothing prevents
-//        multiple updates in rapid succession.
+//
+// Multiple-producer*/single-consumer thread-safe accessor for GameState
+// (*although here there is only a single producer) 
+//
+// Provides "thread safe" access to the GameState.  Holds only one value of the state at a time, set by calling
+// Update().  Update() will not overwrite existing state, but instead blocks until that existing state has been
+// observed by someone calling Get().  Get() will never return null, but instead blocks until a value has been
+// installed by Update().  This ensures:
+// - All state transitions are observed.  If the publisher has a new value of GameState to push, it must wait until
+//   the consumer has read the previous value by calling Get()
+// - A value once published can be obtained from Get() at most once, since Get() clears out the value that it
+//   returns.  This means that when Get() returns a value, the consumer can be certain it is one that has not yet
+//   been observed.  
 class GameStatePublisher {
-    std::atomic<std::shared_ptr<GameState>> state_;
-
-    public:  // TODO:  Shound not be public
+    std::optional<GameState> state_;
     std::mutex mtx_;
-    std::condition_variable cv_;
+    std::condition_variable cv_updated_;
+    std::condition_variable cv_observed_;
 
     public:
-    // TODO:  Protect this somehow so only the game thread can call it
-    // TODO:  This needs to be called any time gs.state_ is updated
-    // TODO:  One issue here is that the game thread could hold on to the shared_ptr  it passes in, then modify
-    //        the same object that the ui thread is observing.  Pass GameState by value and create the shared_ptr
-    //        internally?
-    void Update(std::shared_ptr<GameState> next) {
-        state_ = next;
-        cv_.notify_all();
-    }
+    // Blocks until there is no existing value for the state (which means either that this is the first call to
+    // Update() or that the previous value installed by the last call to Update() has been observed via a call
+    // to Get().
+    void Update(GameState next);
     
-    // It is very important that the game thread COPY this and work with a local object.  Otherwise it will
-    // modify the object that the ui thread is observing.  One option is to return GameState by value but that
-    // forces the ui thread to also create its own local copy... maybe that isn't so bad?
-    std::shared_ptr<const GameState> Get() {
-        return state_.load();
-    }
+    // Blocks until there is actually state to get
+    // Clears the stored state for the next Update()
+    GameState Get();
 };
 
 
@@ -252,8 +252,6 @@ class GameStatePublisher {
 //
 // The main game loop
 //
-// Ideally, should be solely responsible for advancing the GameState.  The frontend should simply
-// read GameState and respond to UserInputRequests.
 void PlayMatch(GameStatePublisher& gsp, UserInputRequest& user_input_request);
 
 

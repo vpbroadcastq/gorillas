@@ -19,11 +19,11 @@ void PlayMatch(GameStatePublisher& gsp, UserInputRequest& user_input_request) {
     GameState gs {};
 
     gs.state = State::Welcome;
-    gsp.Update(std::make_shared<GameState>(gs));
+    gsp.Update(gs);
     ArenaParams arena = user_input_request.RequestAndWait<ArenaParams>();
 
     gs.state = State::PromptNamesGravPts;
-    gsp.Update(std::make_shared<GameState>(gs));
+    gsp.Update(gs);
     NamesGravPts ngp = user_input_request.RequestAndWait<NamesGravPts>();
     gs.p1name = std::move(ngp.player1_name);
     gs.p2name = std::move(ngp.player2_name);
@@ -41,7 +41,7 @@ void PlayMatch(GameStatePublisher& gsp, UserInputRequest& user_input_request) {
         gs.p2_pos = gorilla_positions.second;
         gs.current_player = 1;
         gs.state = State::NewRound;
-        gsp.Update(std::make_shared<GameState>(gs));
+        gsp.Update(gs);
         {
             // Wait for the ui thread to give the ok to start
             char c = user_input_request.RequestAndWait<char>();
@@ -62,7 +62,7 @@ void PlayMatch(GameStatePublisher& gsp, UserInputRequest& user_input_request) {
             gs.current_angle.reset();
             gs.current_velocity.reset();
             gs.state = State::PromptAngleVelocity;
-            gsp.Update(std::make_shared<GameState>(gs));
+            gsp.Update(gs);
             {
                 AngleVel av = user_input_request.RequestAndWait<AngleVel>();
                 gs.current_angle = av.angle;
@@ -81,7 +81,7 @@ void PlayMatch(GameStatePublisher& gsp, UserInputRequest& user_input_request) {
                 hit_player = true;
             }
             gs.state = State::ThrowResult;
-            gsp.Update(std::make_shared<GameState>(gs));
+            gsp.Update(gs);
             {
                 // Wait for ui to ack the ThrowResult state
                 [[maybe_unused]] char c = user_input_request.RequestAndWait<char>();
@@ -90,7 +90,7 @@ void PlayMatch(GameStatePublisher& gsp, UserInputRequest& user_input_request) {
     }
 
     gs.state = State::GameOver;
-    gsp.Update(std::make_shared<GameState>(gs));
+    gsp.Update(gs);
     {
         [[maybe_unused]] char c = user_input_request.RequestAndWait<char>();
     }
@@ -106,6 +106,33 @@ bool RectHit(Point p, Point tl, int w, int h) {
         && p.y < (tl.y + h);
 }
 
+
+
+//
+// GameStatePublisher
+//
+void GameStatePublisher::Update(GameState next) {
+    auto HasBeenObserved = [this]() -> bool {
+        return !state_;
+    };
+    std::unique_lock lk(mtx_);
+    cv_observed_.wait(lk, HasBeenObserved);
+    state_ = std::move(next);
+    lk.unlock();
+    cv_updated_.notify_all();
+}
+
+GameState GameStatePublisher::Get() {
+    auto HasValue = [this]() -> bool {
+        return static_cast<bool>(state_);
+    };
+    std::unique_lock lk(mtx_);
+    cv_updated_.wait(lk, HasValue);
+    GameState state = std::move(*state_);
+    lk.unlock();
+    cv_observed_.notify_all();
+    return std::move(state);
+}
 
 } // namespace grla
 
