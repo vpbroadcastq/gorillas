@@ -368,10 +368,10 @@ void io_thread(grla::UserInputRequest* user_input_request, grla::GameStatePublis
                     exit = true;
                 }
 
-                if (rect_hit(banana_pos, gs->p1_pos, 2, 2)) {
+                if (grla::RectHit(banana_pos, gs->p1_pos, 2, 2)) {
                     exit = true;
                 }
-                if (rect_hit(banana_pos, gs->p2_pos, 2, 2)) {
+                if (grla::RectHit(banana_pos, gs->p2_pos, 2, 2)) {
                     exit = true;
                 }
                 banana_pos_previous = banana_pos;
@@ -428,7 +428,7 @@ int main(int argc, char* argv[]) {
     std::thread t(io_thread, &user_input_request, &gsp);
     t.detach();
 
-    play_match(gsp, user_input_request);
+    grla::PlayMatch(gsp, user_input_request);
 
     return 0;
 }

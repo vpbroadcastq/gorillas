@@ -187,7 +187,7 @@ public:
 // TODO:  Move this back to private.h
 // True if the point p is inside the rectangle defined by Point tl, int w, int h.  The parameter tl
 // gives the coordinates of the top left of the rectangle
-bool rect_hit(Point p, Point tl, int w, int h);
+bool RectHit(Point p, Point tl, int w, int h);
 
 //
 // Only the game thread modifies GameState; the ui/exe is simply an observer.
@@ -256,7 +256,7 @@ class GameStatePublisher {
 //
 // Ideally, should be solely responsible for advancing the GameState.  The frontend should simply
 // read GameState and respond to UserInputRequests.
-void play_match(GameStatePublisher& gsp, UserInputRequest& user_input_request);
+void PlayMatch(GameStatePublisher& gsp, UserInputRequest& user_input_request);
 
 
 } // namespace grla
