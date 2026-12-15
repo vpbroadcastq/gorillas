@@ -5,6 +5,7 @@
 #include "game.h"
 #include <utility>
 #include <random>
+#include <type_traits>
 
 namespace grla {
 
@@ -23,6 +24,14 @@ public:
     virtual int irand(int lo, int hi) override;
 };
 
+template<typename In, typename Out>
+concept RoundableSrcDestPair = std::is_integral_v<Out> && std::is_floating_point_v<In>;
+
+template<typename Out, typename In>
+requires RoundableSrcDestPair<In,Out>
+Out RoundCast(In val) {
+    return static_cast<Out>(std::round(val));
+}
 
 
 int MakeWind(IRandom& rand);
@@ -31,7 +40,7 @@ std::pair<Point, Point> PlaceGorillas(const GameState& gs, IRandom& rand);
 
 City MakeCity(int w, int h, IRandom& rand);
 
-Vec GetInitialScaledVelocity(double angle_deg, double velocity) ;
+Vec GetInitialScaledVelocity(double angle_deg, double velocity);
 
 // Computes banana trajectory
 // Decides if there has been a collision.

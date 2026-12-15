@@ -125,7 +125,6 @@ std::pair<int,int> render_name_grav_pts_intro_screen(render_target& rt) {
 
 
 // Draws the full screen (city and full "status bar" below it, including the input fields)
-// TODO:  Lots of hardcoded numbers here...
 void draw_frame2(render_target& rt, const grla::GameState& gs, std::string_view msg) {
     // City
     // Score/status line
@@ -133,10 +132,6 @@ void draw_frame2(render_target& rt, const grla::GameState& gs, std::string_view 
     // [Player]'s turn
     // Prompt for angle input
     // Prompt for velocity input
-
-    // TODO:  The frontend really has to have a say in make_city because only it knows the right dimensions
-    // for it.  The frontend *does* populate gs.w/.h.  The core game logic should probably only use those members
-    // for the actual dimensions of the city and nothing else.  Maybe this is how it works.  Check.  
 
     rt.clear();
     rt.set_bounding_markers();
@@ -165,14 +160,6 @@ void draw_frame2(render_target& rt, const grla::GameState& gs, std::string_view 
     };
     draw_gorilla(gs.p1_pos);
     draw_gorilla(gs.p2_pos);
-
-    // Banana
-    /*if (banana) {
-        auto [bx, by] = *banana;
-        if (by >= 0 && by < gs.city.h && bx >= 0 && bx < gs.city.w) {
-            rt.set_pixel(by,bx,'o');
-        }
-    }*/
 
     // UI row directly below the city ("status bar")
     std::span<char>::iterator it = std::format_to(rt.get_row(gs.city.h-1).begin(), "{} {} | {} {} | wind={} | grav={} | {}",

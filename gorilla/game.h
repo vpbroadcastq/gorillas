@@ -81,8 +81,8 @@ public:
     }
 
     Point Get() const {
-        int x = static_cast<int>(std::lround(x_));
-        int y = static_cast<int>(std::lround(y_));
+        int x = static_cast<int>(std::round(x_));
+        int y = static_cast<int>(std::round(y_));
         return Point{.x=x, .y=y};
     }
 

@@ -132,8 +132,8 @@ std::pair<Point,Point> PlaceGorillas(const GameState& gs, IRandom& rand) {
     }
 
     // TODO:  Casting
-    int left_idx = std::clamp(1 + rand.irand(0, 1), 0, (int)segs.size() - 1);
-    int right_idx = std::clamp((int)segs.size()-2-rand.irand(0, 1), 0, (int)segs.size()-1);
+    int left_idx = std::clamp(int64_t{1} + rand.irand(0, 1), int64_t{0}, std::ssize(segs) - 1);
+    int right_idx = std::clamp(std::ssize(segs)-2-rand.irand(0, 1), int64_t{0}, std::ssize(segs)-1);
 
     auto place = [&](int idx) -> Point {
         const auto& s = segs[idx];
@@ -162,7 +162,6 @@ Vec GetInitialScaledVelocity(double angle_deg, double velocity) {
 
 
 ThrowResult ThrowBanana(const GameState& gs) {
-    //GameState gs = *(gsp.Get());
     int shooter = *gs.current_player;
     double angle_deg = *gs.current_angle;
     double velocity = *gs.current_velocity;
@@ -183,11 +182,11 @@ ThrowResult ThrowBanana(const GameState& gs) {
     if (shooter == 1) {
         double x0 = gs.p1_pos.x + 1;  // TODO:  Why +1?
         double y0 = gs.p1_pos.y - 1;  // TODO:  Why -1?
-        init_pos = Point{.x=static_cast<int>(std::lround(x0)), .y=static_cast<int>(std::lround(y0))};  // TODO:  lround()??
+        init_pos = Point{.x=RoundCast<int>(x0), .y=RoundCast<int>(y0)};
     } else {
         double x0 = gs.p2_pos.x + 1;  // TODO:  Why +1?
         double y0 = gs.p2_pos.y - 1;  // TODO:  Why -1?
-        init_pos = Point{.x=static_cast<int>(std::lround(x0)), .y=static_cast<int>(std::lround(y0))};
+        init_pos = Point{.x=RoundCast<int>(x0), .y=RoundCast<int>(y0)};
     }
 
     BananaTrajectory traj(init_pos, init_v.x, init_v.y, wind_ax, g);
