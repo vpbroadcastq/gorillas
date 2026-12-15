@@ -32,18 +32,16 @@ struct City {
     // Do these have to be constrained to be < the terminal dimensions?  TODO: Yes?  Obviously?
     int w = 80;
     int h = 24;
-    int ground_y = 0;              // bottom (above UI row);  TODO:  Does not really belong here
-    // TODO:  Isn't this just == h???
 
     std::vector<int> building_top; // size w; y of top of solid column, or
-                                   // ground_y+1 if empty
+                                   // h if empty
 
     bool is_solid(int x, int y) const {
         if (x < 0 || x >= w || y < 0 || y >= h) {
             // x || y is out of bounds
             return false;
         }
-        return y >= building_top[x] && y <= ground_y; // Why does this look inverted?
+        return y >= building_top[x];
     }
 };
 

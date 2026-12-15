@@ -21,8 +21,8 @@
 #include <format>
 
 
-// The number of rows dedicated to "ui" below the city
-constexpr int height_ui {5};
+// UI rows plus a spare last row to avoid scrolling when input is submitted.
+constexpr int height_ui {6};
 
 // Gets the starting offset needed to center a line of text nc characters long on a line of width w
 int offset_to_hcenter(int w, int nc) {
@@ -139,7 +139,7 @@ void draw_frame2(render_target& rt, const grla::GameState& gs, std::string_view 
     // Buildings
     for (int x = 0; x < gs.city.w; ++x) {
         int t = gs.city.building_top[x];
-        for (int y = t; y <= gs.city.ground_y; ++y) {
+        for (int y = t; y < gs.city.h; ++y) {
             rt.set_pixel(grla::Point{.x=x, .y=y},'#');
         }
     }
@@ -162,12 +162,12 @@ void draw_frame2(render_target& rt, const grla::GameState& gs, std::string_view 
     draw_gorilla(gs.p2_pos);
 
     // UI row directly below the city ("status bar")
-    std::span<char>::iterator it = std::format_to(rt.get_row(gs.city.h-1).begin(), "{} {} | {} {} | wind={} | grav={} | {}",
+    std::span<char>::iterator it = std::format_to(rt.get_row(gs.city.h).begin(), "{} {} | {} {} | wind={} | grav={} | {}",
         gs.p1name, gs.p1_score, gs.p2name, gs.p2_score, gs.wind, gs.gravity, msg);
 
-    std::format_to(rt.get_row(gs.city.h+1).begin(), "{}'s turn.", (gs.current_player == 1) ? gs.p1name : gs.p2name);
-    std::format_to(rt.get_row(gs.city.h+2).begin(), "Angle (degrees 0-180) [45.0]:  ");
-    std::format_to(rt.get_row(gs.city.h+3).begin(), "Velocity [6.0]:  ");
+    std::format_to(rt.get_row(gs.city.h+2).begin(), "{}'s turn.", (gs.current_player == 1) ? gs.p1name : gs.p2name);
+    std::format_to(rt.get_row(gs.city.h+3).begin(), "Angle (degrees 0-180) [45.0]:  ");
+    std::format_to(rt.get_row(gs.city.h+4).begin(), "Velocity [6.0]:  ");
 }
 
 
@@ -297,15 +297,14 @@ void io_thread(grla::UserInputRequest* user_input_request, grla::GameStatePublis
             term::hide_cursor(out);
             std::cout.flush();
             // Angle input
-            // TODO:  The 3 is trial and error.  Need to make this way more robust.
-            term::show_cursor(out, gs->city.h+3, 31);
+            term::show_cursor(out, gs->city.h+4, 31);
             std::cout.flush();
             std::optional<double> angle {};
             while (!angle) {
                 std::cout.flush();
                 angle = term::try_get_or(std::cin, 45.0);
             }
-            term::show_cursor(out, gs->city.h+4, 18);
+            term::show_cursor(out, gs->city.h+5, 18);
             std::cout.flush();
             std::optional<double> velocity {};
             while (!velocity) {
@@ -346,10 +345,10 @@ void io_thread(grla::UserInputRequest* user_input_request, grla::GameStatePublis
                 if (banana_pos_previous) {
                     rt.set_pixel(*banana_pos_previous, ' ');
                 }
-                rt.set_pixel(banana_pos, 'o');
-
-                if (banana_pos.x < 0 || banana_pos.x >= gs->city.w || banana_pos.y < 0 || banana_pos.y >= gs->city.h - 1) {
+                if (banana_pos.x < 0 || banana_pos.x >= gs->city.w || banana_pos.y < 0 || banana_pos.y >= gs->city.h) {
                     exit = true;
+                } else {
+                    rt.set_pixel(banana_pos, 'o');
                 }
 
                 if (gs->city.is_solid(banana_pos.x, banana_pos.y)) {

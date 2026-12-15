@@ -23,8 +23,7 @@ City MakeCity(int w, int h, IRandom& rand) {
     City city;
     city.w = w;
     city.h = h;
-    city.ground_y = h - 2; // last row is UI.   TODO:  This infringes on exe responsibilities
-    city.building_top.assign(w, city.ground_y + 1);
+    city.building_top.assign(w, h);
 
     // Approximate BASIC skyline: random widths/heights with a “trend”.
     const int min_w = std::max(3, w/28);
@@ -73,7 +72,7 @@ City MakeCity(int w, int h, IRandom& rand) {
         int bh = rand.irand(min_h, max_h);
         bh = std::clamp((bh+newHt)/2, min_h, max_h);
 
-        int top = city.ground_y - bh + 1;
+        int top = std::max(0, h - bh);
         for (int i = 0; i < bw; ++i) {
             city.building_top[x+i] = top;
         }
@@ -107,23 +106,23 @@ std::pair<Point,Point> PlaceGorillas(const GameState& gs, IRandom& rand) {
     };
     // segs is a vector of adjacent building position pairs where the height of the leftmost
     // building (located at x0) is different from that of the rightmost building (located at x1),
-    // and where the height of the leftmost building is <= city.ground_y.  Note that this is not
+    // and where the height of the leftmost building is < city.h.  Note that this is not
     // the case if (segs.size() < 4); see the check below the loop.
-    // All but if two indices in city.building_top are the same height then they correspond to the
+    // All but two of the indices in city.building_top are the same height then they correspond to the
     // same building... this loop is finding the boundaries between buildings.
     std::vector<Seg> segs;
     int x0 = 0;
     int top = gs.city.building_top[0];  // TODO:  Assumes !empty
     for (int x = 1; x < w; ++x) {  // TODO:  Assumes city.w == building_top.size()
         if (gs.city.building_top[x] != top) {  // TODO:  invert and continue;
-            if (top <= gs.city.ground_y) {
+            if (top < h) {
                 segs.push_back({x0, x, top});
             }
             x0 = x;
             top = gs.city.building_top[x];
         }
     }
-    if (top <= gs.city.ground_y) {
+    if (top < h) {
         segs.push_back({x0, w, top});
     }
     if (segs.size() < 4) {
@@ -131,16 +130,15 @@ std::pair<Point,Point> PlaceGorillas(const GameState& gs, IRandom& rand) {
                 {.x0=w/2, .x1=w, .top=gs.city.building_top[3*w/4]}};
     }
 
-    // TODO:  Casting
     int left_idx = std::clamp(int64_t{1} + rand.irand(0, 1), int64_t{0}, std::ssize(segs) - 1);
     int right_idx = std::clamp(std::ssize(segs)-2-rand.irand(0, 1), int64_t{0}, std::ssize(segs)-1);
 
     auto place = [&](int idx) -> Point {
-        const auto& s = segs[idx];
+        const Seg& s = segs[idx];
         int cx = (s.x0 + s.x1) / 2;
         int gy = s.top - 2; // stand slightly above roof
         // gorilla sprite is 2x2-ish
-        Point pos = {std::clamp(cx-1, 1, w-4), std::clamp(gy-1, 1, gs.city.ground_y-3)};
+        Point pos = {std::clamp(cx-1, 1, w-4), std::clamp(gy-1, 1, h-4)};
         return pos;
     };
 
@@ -197,7 +195,7 @@ ThrowResult ThrowBanana(const GameState& gs) {
         banana_pos = traj.Step(dt);
 
         if (banana_pos.x < 0 || banana_pos.x >= gs.city.w
-            || banana_pos.y < 0 || banana_pos.y >= gs.city.h - 1) {
+            || banana_pos.y < 0 || banana_pos.y >= gs.city.h) {
             return ThrowResult {.traj=traj, .outcome=ThrowResult::Outcome::Offscreen, .impact=banana_pos};
         }
 
