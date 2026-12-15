@@ -171,24 +171,11 @@ void draw_frame2(render_target& rt, const grla::GameState& gs, std::string_view 
 }
 
 
-// TODO:  This is writing to the terminal so needs to be done on the ui thread
-/*static void victory_dance(GameState& gs, int winner) {
-    Out out{std::ostreambuf_iterator<char>(std::cout)};
-    for (int i = 0; i < 6; ++i) {
-        term::clear_screen(out);
-        draw_frame2(gs, std::nullopt, winner == 1 ? "P1 wins the round" : "P2 wins the round", out);
-        std::cout.flush();
-        std::this_thread::sleep_for(std::chrono::milliseconds(120));
-    }
-}*/
-
-
 // The thread proc for the thread that watches the GameState and writes our the corresponding ui.
 // This is basically the core of this particular frontend implementation.  Other frontends have to
 // do something similar to this.
 // TODO:  We're using an IOut but we have to std::flush in recognition of the fact that it's actually
 // std::out...
-
 void io_thread(grla::UserInputRequest* user_input_request, grla::GameStatePublisher* gsp) {
     // gs is intentionally initialized to nullptr to avoid a deadlock if the main thread updates gs
     // before io_thread begins to run.  Were that to happen, and were gs initialized with gsp->Get(),
@@ -297,6 +284,7 @@ void io_thread(grla::UserInputRequest* user_input_request, grla::GameStatePublis
             term::hide_cursor(out);
             std::cout.flush();
             // Angle input
+            // TODO:  The 4 and 31 is trial and error.  Need to make this way more robust.
             term::show_cursor(out, gs->city.h+4, 31);
             std::cout.flush();
             std::optional<double> angle {};
@@ -345,10 +333,10 @@ void io_thread(grla::UserInputRequest* user_input_request, grla::GameStatePublis
                 if (banana_pos_previous) {
                     rt.set_pixel(*banana_pos_previous, ' ');
                 }
+                rt.set_pixel(banana_pos, 'o');
+
                 if (banana_pos.x < 0 || banana_pos.x >= gs->city.w || banana_pos.y < 0 || banana_pos.y >= gs->city.h) {
                     exit = true;
-                } else {
-                    rt.set_pixel(banana_pos, 'o');
                 }
 
                 if (gs->city.is_solid(banana_pos.x, banana_pos.y)) {
