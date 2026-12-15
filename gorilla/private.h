@@ -6,7 +6,7 @@
 #include <utility>
 #include <random>
 
-
+namespace grla {
 
 class IRandom {
 public:
@@ -37,4 +37,7 @@ Vec get_initial_velocity(double angle_deg, double velocity);
 // Computes banana trajectory
 // Decides if there has been a collision.
 ThrowResult throw_banana(const GameState& gs);
+
+
+} // namespace grla
 

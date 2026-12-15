@@ -7,6 +7,7 @@
 #include <thread>
 #include <iostream>
 #include <optional>
+#include <string>
 
 
 #if defined(__unix__) || defined(__APPLE__)

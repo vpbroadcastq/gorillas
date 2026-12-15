@@ -9,6 +9,7 @@
 #include <memory>
 
 
+namespace grla {
 
 //
 // Main gamne loop
@@ -302,4 +303,6 @@ ThrowResult throw_banana(const GameState& gs) {
     return ThrowResult {.traj=traj, .outcome=ThrowResult::Outcome::Offscreen, .impact=banana_pos};
 }
 
+
+} // namespace grla
 

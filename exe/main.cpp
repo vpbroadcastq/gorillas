@@ -5,6 +5,7 @@
 // Run:   ./gorillas
 
 #include <gorilla/game.h>
+#include "rendertarget.h"
 #include "utils.h"
 #include "terminal.h"
 
@@ -34,101 +35,6 @@ int offset_to_vcenter(int h, int nl) {
     int row = std::max(0, (h - nl) / 2);
     return row;
 }
-
-// This handles the job of adding the \n at the end of each row, rather than leaving that to the user.
-// w and h must be set at construction, since changing either of them would reuqire resizing the
-// vector and (potentially) destroying any data in there.  And anyway, why would anyone want to resize it?
-// Like svg, (0,0) is the upper left and the y-axis is inverted so rows towards the bottom of the screen
-// have higher indices.
-// Maintains the invariant that each row ends in a \n, so never exposes those memory locations as writable
-class render_target {
-public:
-    render_target()=delete;
-    render_target(int w, int h) : m_w(w), m_h(h) {
-        m_data.resize((w+1)*h);
-        set_row_endings();
-    }
-
-    void clear() {
-        std::memset(m_data.data(), ' ', m_data.size());
-        set_row_endings();
-    }
-
-    std::optional<char> get_pixel(Point p) const {
-        if (p.x < 0 || p.x >= m_w || p.y < 0 || p.y >= m_h) {
-            return std::nullopt;
-        }
-        return get_pixel(p.y, p.x);
-    }
-
-    bool set_pixel(Point p, char val) {
-        if (p.x < 0 || p.x >= m_w || p.y < 0 || p.y >= m_h)  {
-            return false;
-        }
-        set_pixel(p.y, p.x, val);
-        return true;
-    }
-
-    // Note that the "real" width of the internal grid is m_w+1, so the span that get_row() returns does
-    // not expose the \n at the end of the line
-    std::span<const char> get_row(int r) const {
-        if (r < 0 || r >= m_w) {
-            return {};
-        }
-        return std::span(m_data.data()+r*(m_w+1), m_w);
-    }
-
-    std::span<char> get_row(int r) {
-        if (r < 0 || r >= m_w) {
-            return {};
-        }
-        return std::span(m_data.data()+r*(m_w+1), m_w);
-    }
-
-    // Note that there is no non-const full getter
-    std::span<const char> get_all() const {
-        // The last \n is skipped to prevent the terminal from drawing a newline below the ui
-        // and causing a scroll
-        return std::span(m_data.data(), m_data.size()-1);
-    }
-
-    int get_width() const {
-        return m_w;
-    }
-
-    int get_height() const {
-        return m_h;
-    }
-
-    // Debugging helper
-    void set_bounding_markers() {
-        m_data[0] = '+';
-        m_data[m_w-1] = '+';
-        m_data[(m_h-1)*(m_w+1)] = '+';
-        m_data[m_h*(m_w+1)-2] = '+';
-    }
-
-private:
-    char get_pixel(int r, int c) const {
-        return m_data[r*(m_w+1) + c];
-    }
-
-    void set_pixel(int r, int c, char val) {
-        m_data[r*(m_w+1) +c] = val;
-    }
-
-    void set_row_endings() {
-        for (int r=m_w; r<std::ssize(m_data); r+=(m_w+1)) {
-            m_data[r] = '\n';
-        }
-    }
-
-    // m_w does not include the space for the \n.  The "real" width is m_w+1.  m_w is the width
-    // that we expose to the user (and that the user specified at construction)
-    int m_w {0};
-    int m_h {0};
-    std::vector<char> m_data;
-};
 
 // TODO:  Bounds checking
 // TODO:  Could return the coordinates where the text was written to
@@ -165,7 +71,7 @@ void render_intro_screen(render_target& rt) {
     write_centered_text(rt, vert_offset, "Press any key to continue.");
 }
 
-void render_game_over_screen(render_target& rt, const GameState& gs) {
+void render_game_over_screen(render_target& rt, const grla::GameState& gs) {
     constexpr int num_lines = 6;
     int vert_offset = offset_to_vcenter(rt.get_height(), num_lines);
     rt.clear();
@@ -220,7 +126,7 @@ std::pair<int,int> render_name_grav_pts_intro_screen(render_target& rt) {
 
 // Draws the full screen (city and full "status bar" below it, including the input fields)
 // TODO:  Lots of hardcoded numbers here...
-void draw_frame2(render_target& rt, const GameState& gs, std::string_view msg) {
+void draw_frame2(render_target& rt, const grla::GameState& gs, std::string_view msg) {
     // City
     // Score/status line
     // Blank
@@ -239,22 +145,22 @@ void draw_frame2(render_target& rt, const GameState& gs, std::string_view msg) {
     for (int x = 0; x < gs.city.w; ++x) {
         int t = gs.city.building_top[x];
         for (int y = t; y <= gs.city.ground_y; ++y) {
-            rt.set_pixel(Point{.x=x, .y=y},'#');
+            rt.set_pixel(grla::Point{.x=x, .y=y},'#');
         }
     }
 
     // Gorillas
-    auto draw_gorilla = [&gs, &rt](const Point& p) {
+    auto draw_gorilla = [&gs, &rt](const grla::Point& p) {
         int x = p.x;
         int y = p.y;
         if (y >= 0 && y < gs.city.h && x >= 0 && x < gs.city.w) {
             rt.set_pixel(p,'G');
         }
         if (y >= 0 && y < gs.city.h && x + 1 >= 0 && x + 1 < gs.city.w) {
-            rt.set_pixel(Point{.x=x+1, .y=y}, 'G');
+            rt.set_pixel(grla::Point{.x=x+1, .y=y}, 'G');
         }
         if (y + 1 >= 0 && y + 1 < gs.city.h && x >= 0 && x < gs.city.w) {
-            rt.set_pixel(Point{.x=x, .y=y+1}, 'G');
+            rt.set_pixel(grla::Point{.x=x, .y=y+1}, 'G');
         }
     };
     draw_gorilla(gs.p1_pos);
@@ -296,11 +202,11 @@ void draw_frame2(render_target& rt, const GameState& gs, std::string_view msg) {
 // TODO:  We're using an IOut but we have to std::flush in recognition of the fact that it's actually
 // std::out...
 
-void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
+void io_thread(grla::UserInputRequest* user_input_request, grla::GameStatePublisher* gsp) {
     // gs is intentionally initialized to nullptr to avoid a deadlock if the main thread updates gs
     // before io_thread begins to run.  Were that to happen, and were gs initialized with gsp->Get(),
     // the io thread would wait forever for the "first update."
-    std::shared_ptr<const GameState> gs {nullptr};
+    std::shared_ptr<const grla::GameState> gs {nullptr};
     auto has_new_version = [&gsp, &gs]()->bool {
         return gsp->Get() != gs;
     };
@@ -317,15 +223,15 @@ void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
             std::abort();
         }
 
-        if (gs->state == State::Welcome) {
+        if (gs->state == grla::State::Welcome) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             term::hide_cursor(out);
-            DataRq rq = user_input_request->WaitForRequest();
-            if (!std::holds_alternative<ArenaParamsRq>(rq)) {
+            grla::DataRq rq = user_input_request->WaitForRequest();
+            if (!std::holds_alternative<grla::ArenaParamsRq>(rq)) {
                 std::abort();
             }
             auto [tw, th] = term::term_size();
-            std::get<ArenaParamsRq>(rq).p->set_value(ArenaParams{.w=tw, .h=th-height_ui});
+            std::get<grla::ArenaParamsRq>(rq).p->set_value(grla::ArenaParams{.w=tw, .h=th-height_ui});
 
             rt = render_target(tw, th);
             render_intro_screen(*rt);
@@ -336,10 +242,10 @@ void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
 
             term::show_cursor(out);
             std::cout.flush();            
-        } else if (gs->state == State::PromptNamesGravPts) {
+        } else if (gs->state == grla::State::PromptNamesGravPts) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};
-            DataRq rq = user_input_request->WaitForRequest();
-            if (!std::holds_alternative<NamesGravPtsRq>(rq)) {
+            grla::DataRq rq = user_input_request->WaitForRequest();
+            if (!std::holds_alternative<grla::NamesGravPtsRq>(rq)) {
                 std::abort();
             }
             std::pair<int,int> pos = render_name_grav_pts_intro_screen(*rt);
@@ -369,17 +275,17 @@ void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
                 gravity = term::try_get_or(std::cin, 9.8);
             }
 
-            NamesGravPts ngp{
+            grla::NamesGravPts ngp{
                 .player1_name = std::move(p1_name),
                 .player2_name = std::move(p2_name),
                 .gravity = *gravity,
                 .pts_to_win = *pts
             };
-            std::get<NamesGravPtsRq>(rq).p->set_value(std::move(ngp));
-        } else if (gs->state == State::NewRound) {
+            std::get<grla::NamesGravPtsRq>(rq).p->set_value(std::move(ngp));
+        } else if (gs->state == grla::State::NewRound) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};
-            DataRq rq = user_input_request->WaitForRequest();
-            if (!std::holds_alternative<AnyKeyRq>(rq)) {
+            grla::DataRq rq = user_input_request->WaitForRequest();
+            if (!std::holds_alternative<grla::AnyKeyRq>(rq)) {
                 std::abort();
             }
             rt->set_bounding_markers();
@@ -389,10 +295,10 @@ void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
             std::cout.flush();
             
             term::wait_any_key();
-            std::get<AnyKeyRq>(rq).p->set_value(' '); // Dummy value; the key the user pressed doesn't matter
-        } else if (gs->state == State::PromptAngleVelocity) {
-            DataRq rq = user_input_request->WaitForRequest();
-            if (!std::holds_alternative<AngleVelRq>(rq)) {
+            std::get<grla::AnyKeyRq>(rq).p->set_value(' '); // Dummy value; the key the user pressed doesn't matter
+        } else if (gs->state == grla::State::PromptAngleVelocity) {
+            grla::DataRq rq = user_input_request->WaitForRequest();
+            if (!std::holds_alternative<grla::AngleVelRq>(rq)) {
                 std::abort();
             }
 
@@ -419,21 +325,21 @@ void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
                 velocity = term::try_get_or(std::cin, 6.0);
             }
 
-            AngleVel av{
+            grla::AngleVel av{
                 .angle = *angle,
                 .velocity = *velocity
             };
             term::hide_cursor(out);
-            std::get<AngleVelRq>(rq).p->set_value(av);
-        } else if (gs->state == State::ThrowResult) {
+            std::get<grla::AngleVelRq>(rq).p->set_value(av);
+        } else if (gs->state == grla::State::ThrowResult) {
             // Dummy request issued by the game thread to ensure that the ui acks the Throwresult state.  Without
             // this, the game thread could proceed through ThrowResult and to the next PromptAngleVel; if the
             // ui was asleep, it would miss this transition.
-            DataRq rq = user_input_request->WaitForRequest();
-            if (!std::holds_alternative<AnyKeyRq>(rq)) {
+            grla::DataRq rq = user_input_request->WaitForRequest();
+            if (!std::holds_alternative<grla::AnyKeyRq>(rq)) {
                 std::abort();
             }
-            std::get<AnyKeyRq>(rq).p->set_value(' '); // Tell the game thread to proceed
+            std::get<grla::AnyKeyRq>(rq).p->set_value(' '); // Tell the game thread to proceed
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             term::hide_cursor(out);
             draw_frame2(*rt, *gs, gs->current_player == 1 ? "P1 throwing" : "P2 throwing");
@@ -443,12 +349,12 @@ void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
             
             // Animate the throw
             const double dt = 0.12;
-            BananaTrajectory traj = gs->last_throw_result->traj;
+            grla::BananaTrajectory traj = gs->last_throw_result->traj;
             traj.Reset();
-            std::optional<Point> banana_pos_previous {};
+            std::optional<grla::Point> banana_pos_previous {};
             bool exit = false;
             for (int steps = 0; steps < 2000; ++steps) {
-                Point banana_pos = traj.Step(dt);
+                grla::Point banana_pos = traj.Step(dt);
                 if (banana_pos_previous) {
                     rt->set_pixel(*banana_pos_previous, ' ');
                 }
@@ -479,13 +385,13 @@ void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
             }
 
             // TODO:  gs->last_throw_result is an optional that could be empty
-            if (gs->last_throw_result->outcome == ThrowResult::Outcome::HitPlayer1) {
+            if (gs->last_throw_result->outcome == grla::ThrowResult::Outcome::HitPlayer1) {
                 draw_frame2(*rt, *gs, "P1 hit!");
-            }else if (gs->last_throw_result->outcome == ThrowResult::Outcome::HitPlayer2) {
+            }else if (gs->last_throw_result->outcome == grla::ThrowResult::Outcome::HitPlayer2) {
                 draw_frame2(*rt, *gs, "P2 hit!");
-            } else if (gs->last_throw_result->outcome == ThrowResult::Outcome::Offscreen) {
+            } else if (gs->last_throw_result->outcome == grla::ThrowResult::Outcome::Offscreen) {
                 draw_frame2(*rt, *gs, "Miss (offscreen)");
-            } else if (gs->last_throw_result->outcome == ThrowResult::Outcome::HitBuilding) {
+            } else if (gs->last_throw_result->outcome == grla::ThrowResult::Outcome::HitBuilding) {
                 draw_frame2(*rt, *gs, "Hit building");
             } else {
                 draw_frame2(*rt, *gs, "????????");
@@ -496,18 +402,18 @@ void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
             // Pause while the result of the throw is displayed on the status bar
             std::this_thread::sleep_for(std::chrono::seconds {2});
             std::cout.flush();
-        } else if (gs->state == State::GameOver) {
+        } else if (gs->state == grla::State::GameOver) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             render_game_over_screen(*rt, *gs);
             std::ranges::copy(rt->get_all(), std::ostream_iterator<char>(std::cout));
             term::hide_cursor(out);
             std::cout.flush();
-            DataRq rq = user_input_request->WaitForRequest();
-            if (!std::holds_alternative<AnyKeyRq>(rq)) {
+            grla::DataRq rq = user_input_request->WaitForRequest();
+            if (!std::holds_alternative<grla::AnyKeyRq>(rq)) {
                 std::abort();
             }
             term::wait_any_key();
-            std::get<AnyKeyRq>(rq).p->set_value(' '); // Dummy value; the key the user pressed doesn't matter
+            std::get<grla::AnyKeyRq>(rq).p->set_value(' '); // Dummy value; the key the user pressed doesn't matter
             term::show_cursor(out);
             break;  // io thread exits
         }
@@ -517,8 +423,8 @@ void io_thread(UserInputRequest* user_input_request, GameStatePublisher* gsp) {
 
 
 int main(int argc, char* argv[]) {
-    UserInputRequest user_input_request;
-    GameStatePublisher gsp;
+    grla::UserInputRequest user_input_request;
+    grla::GameStatePublisher gsp;
     std::thread t(io_thread, &user_input_request, &gsp);
     t.detach();
 

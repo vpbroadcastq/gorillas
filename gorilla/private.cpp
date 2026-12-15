@@ -2,6 +2,7 @@
 
 #include <random>
 
+namespace grla {
 
 Random::Random() {
     std::random_device rd;
@@ -14,4 +15,6 @@ int Random::irand(int lo, int hi) {
     return dist(rng_);
 }
 
+
+} // namespace grla
 

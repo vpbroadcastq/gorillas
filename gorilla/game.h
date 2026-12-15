@@ -14,6 +14,8 @@
 
 // TODO:  This is the header that frontend's are going to #include; i should call it gorilla.h
 
+namespace grla {
+
 struct Point {
     int x {};
     int y {};
@@ -257,5 +259,5 @@ class GameStatePublisher {
 void play_match(GameStatePublisher& gsp, UserInputRequest& user_input_request);
 
 
-
+} // namespace grla
 

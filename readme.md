@@ -10,6 +10,6 @@ Use the `gbuild` script
 
 ## Layout
 `/exe/...` - The game
-`/gorilla/...` - A library containing most of teh game code
+`/gorilla/...` - A library containing most of the game code
 
 
