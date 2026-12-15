@@ -198,8 +198,10 @@ void io_thread(grla::UserInputRequest* user_input_request, grla::GameStatePublis
         return gsp->Get() != gs;
     };
 
-    // optional because it has to be initialized later, once the dimensions have been put into GameState
-    std::optional<render_target> rt;
+    // Set up the render target
+    auto [tw, th] = term::term_size();
+    render_target rt(tw,th);
+
     while (true) {
         // Sleep until the gamestate changes.  Create a local copy and then work with the copy
         std::unique_lock<std::mutex> lk(gsp->mtx_);
@@ -217,15 +219,14 @@ void io_thread(grla::UserInputRequest* user_input_request, grla::GameStatePublis
             if (!std::holds_alternative<grla::ArenaParamsRq>(rq)) {
                 std::abort();
             }
-            auto [tw, th] = term::term_size();
+            
             std::get<grla::ArenaParamsRq>(rq).p->set_value(grla::ArenaParams{.w=tw, .h=th-height_ui});
 
-            rt = render_target(tw, th);
-            render_intro_screen(*rt);
-            rt->set_bounding_markers();
-            std::ranges::copy(rt->get_all(), std::ostream_iterator<char>(std::cout));
+            render_intro_screen(rt);
+            rt.set_bounding_markers();
+            std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
             std::cout.flush();
-            term::wait_any_key();            
+            term::wait_any_key();
 
             term::show_cursor(out);
             std::cout.flush();            
@@ -235,9 +236,9 @@ void io_thread(grla::UserInputRequest* user_input_request, grla::GameStatePublis
             if (!std::holds_alternative<grla::NamesGravPtsRq>(rq)) {
                 std::abort();
             }
-            std::pair<int,int> pos = render_name_grav_pts_intro_screen(*rt);
-            rt->set_bounding_markers();
-            std::ranges::copy(rt->get_all(), std::ostream_iterator<char>(std::cout));
+            std::pair<int,int> pos = render_name_grav_pts_intro_screen(rt);
+            rt.set_bounding_markers();
+            std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
             std::cout.flush();
 
             term::show_cursor(out, pos.first+1, pos.second+2);  // TODO:  Why is it first+1?  Should just be first
@@ -275,9 +276,9 @@ void io_thread(grla::UserInputRequest* user_input_request, grla::GameStatePublis
             if (!std::holds_alternative<grla::AnyKeyRq>(rq)) {
                 std::abort();
             }
-            rt->set_bounding_markers();
-            draw_frame2(*rt, *gs, "New round (press any key)");
-            std::ranges::copy(rt->get_all(), std::ostream_iterator<char>(std::cout));
+            rt.set_bounding_markers();
+            draw_frame2(rt, *gs, "New round (press any key)");
+            std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
             term::hide_cursor(out);
             std::cout.flush();
             
@@ -290,9 +291,9 @@ void io_thread(grla::UserInputRequest* user_input_request, grla::GameStatePublis
             }
 
             Out out{std::ostreambuf_iterator<char>(std::cout)};
-            rt->set_bounding_markers();
-            draw_frame2(*rt, *gs, {});
-            std::ranges::copy(rt->get_all(), std::ostream_iterator<char>(std::cout));
+            rt.set_bounding_markers();
+            draw_frame2(rt, *gs, {});
+            std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
             term::hide_cursor(out);
             std::cout.flush();
             // Angle input
@@ -329,8 +330,8 @@ void io_thread(grla::UserInputRequest* user_input_request, grla::GameStatePublis
             std::get<grla::AnyKeyRq>(rq).p->set_value(' '); // Tell the game thread to proceed
             Out out{std::ostreambuf_iterator<char>(std::cout)};
             term::hide_cursor(out);
-            draw_frame2(*rt, *gs, gs->current_player == 1 ? "P1 throwing" : "P2 throwing");
-            std::ranges::copy(rt->get_all(), std::ostream_iterator<char>(std::cout));
+            draw_frame2(rt, *gs, gs->current_player == 1 ? "P1 throwing" : "P2 throwing");
+            std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
             std::cout.flush();
             std::this_thread::sleep_for(std::chrono::milliseconds{500});
             
@@ -343,9 +344,9 @@ void io_thread(grla::UserInputRequest* user_input_request, grla::GameStatePublis
             for (int steps = 0; steps < 2000; ++steps) {
                 grla::Point banana_pos = traj.Step(dt);
                 if (banana_pos_previous) {
-                    rt->set_pixel(*banana_pos_previous, ' ');
+                    rt.set_pixel(*banana_pos_previous, ' ');
                 }
-                rt->set_pixel(banana_pos, 'o');
+                rt.set_pixel(banana_pos, 'o');
 
                 if (banana_pos.x < 0 || banana_pos.x >= gs->city.w || banana_pos.y < 0 || banana_pos.y >= gs->city.h - 1) {
                     exit = true;
@@ -363,7 +364,7 @@ void io_thread(grla::UserInputRequest* user_input_request, grla::GameStatePublis
                 }
                 banana_pos_previous = banana_pos;
 
-                std::ranges::copy(rt->get_all(), std::ostream_iterator<char>(std::cout));
+                std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
                 std::cout.flush();
                 std::this_thread::sleep_for(std::chrono::milliseconds(20));
                 if (exit) {
@@ -373,26 +374,26 @@ void io_thread(grla::UserInputRequest* user_input_request, grla::GameStatePublis
 
             // TODO:  gs->last_throw_result is an optional that could be empty
             if (gs->last_throw_result->outcome == grla::ThrowResult::Outcome::HitPlayer1) {
-                draw_frame2(*rt, *gs, "P1 hit!");
+                draw_frame2(rt, *gs, "P1 hit!");
             }else if (gs->last_throw_result->outcome == grla::ThrowResult::Outcome::HitPlayer2) {
-                draw_frame2(*rt, *gs, "P2 hit!");
+                draw_frame2(rt, *gs, "P2 hit!");
             } else if (gs->last_throw_result->outcome == grla::ThrowResult::Outcome::Offscreen) {
-                draw_frame2(*rt, *gs, "Miss (offscreen)");
+                draw_frame2(rt, *gs, "Miss (offscreen)");
             } else if (gs->last_throw_result->outcome == grla::ThrowResult::Outcome::HitBuilding) {
-                draw_frame2(*rt, *gs, "Hit building");
+                draw_frame2(rt, *gs, "Hit building");
             } else {
-                draw_frame2(*rt, *gs, "????????");
+                draw_frame2(rt, *gs, "????????");
             }
 
-            std::ranges::copy(rt->get_all(), std::ostream_iterator<char>(std::cout));
+            std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
             std::cout.flush();
             // Pause while the result of the throw is displayed on the status bar
             std::this_thread::sleep_for(std::chrono::seconds {2});
             std::cout.flush();
         } else if (gs->state == grla::State::GameOver) {
             Out out{std::ostreambuf_iterator<char>(std::cout)};
-            render_game_over_screen(*rt, *gs);
-            std::ranges::copy(rt->get_all(), std::ostream_iterator<char>(std::cout));
+            render_game_over_screen(rt, *gs);
+            std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
             term::hide_cursor(out);
             std::cout.flush();
             grla::DataRq rq = user_input_request->WaitForRequest();

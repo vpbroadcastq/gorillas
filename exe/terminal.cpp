@@ -58,7 +58,7 @@ void clear_screen(IOut& out) {
 }
 
 void hide_cursor(IOut& out) {
-    out << "\x1b[?25l"; 
+    out << "\x1b[?25l";
 }
 
 void show_cursor(IOut& out) {
@@ -119,20 +119,6 @@ std::pair<int,int> term_size() {
 }
 
 
-
-// Writes text centered on given row (witdh w)
-// TODO:  Some kind of a TerminalDims struct instead of just w.
-// TODO:  What if text.size() > w?
-void write_cenetered_text(int row, int w, std::string_view text, IOut& out) {
-    int col = std::max(0, (w - static_cast<int>(text.size())) / 2);
-    // Move the cursor to (row, col) and write the text
-    out << "\x1b[" + std::to_string(row) + ";" + std::to_string(col + 1) + "H";
-    out << text;
-    //term::write("\x1b[" + std::to_string(row) + ";" + std::to_string(col + 1) + "H");
-    //term::write(std::string(text));
-}
-
-
 // TODO:  Get directly into an output iterator?
 std::string get_or(std::basic_istream<char>& in, std::string_view def) {
     std::string s;
@@ -170,15 +156,6 @@ std::optional<int> try_get_or(std::basic_istream<char>& in, int val) {
         return std::nullopt;
     }
     return val;
-}
-
-
-void prompt_line(std::string_view prompt, std::string_view def, IOut& out) {
-    out << prompt;
-    if (!def.empty()) {
-        out << " [" << def << "]";
-    }
-    out << ": ";
 }
 
 

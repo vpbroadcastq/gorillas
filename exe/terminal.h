@@ -38,12 +38,6 @@ std::optional<char> try_read_char();
 void wait_any_key();
 std::pair<int,int> term_size();
 
-
-// Writes text centered on given row (witdh w)
-// TODO:  Some kind of a TerminalDims struct instead of just w.
-// TODO:  What if text.size() > w?
-void write_cenetered_text(int row, int w, std::string_view text, IOut& out);
-
 std::string get_or(std::basic_istream<char>& in, std::string_view def);
 
 //
@@ -53,15 +47,6 @@ std::string get_or(std::basic_istream<char>& in, std::string_view def);
 //
 std::optional<double> try_get_or(std::basic_istream<char>& in, double def);
 std::optional<int> try_get_or(std::basic_istream<char>& in, int val);
-
-
-//
-// Prints into the IOut: "prompt [def]:"
-// Useful when you need to ask the user for input but there is a default value, ex,
-// prompt_line("Enter a name for the user", "DefaultUser", oit);
-// Results in "Enter a name for the user [DefaultUser]:"
-//
-void prompt_line(std::string_view prompt, std::string_view def, IOut& out);
 
 
 } // namespace term
