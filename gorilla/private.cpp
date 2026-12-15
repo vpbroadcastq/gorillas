@@ -1,4 +1,4 @@
-#include "utils.h"
+#include "private.h"
 
 #include <random>
 
@@ -13,6 +13,5 @@ int Random::irand(int lo, int hi) {
     std::uniform_int_distribution<int> dist(lo, hi);
     return dist(rng_);
 }
-
 
 

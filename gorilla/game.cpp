@@ -1,8 +1,6 @@
 #include "game.h"
 
 #include "private.h"
-#include "terminal.h"
-#include "utils.h"
 #include <algorithm>
 #include <chrono>
 #include <iostream>
@@ -15,7 +13,7 @@
 //
 // Main gamne loop
 //
-void play_match(GameStatePublisher& gsp, IRandom& rand, UserInputRequest& user_input_request) {
+void play_match(GameStatePublisher& gsp, UserInputRequest& user_input_request) {
     // Local copy of GameState owned by the game thread.  This is updated and then copied into gsp
     GameState gs {};
 
@@ -33,6 +31,7 @@ void play_match(GameStatePublisher& gsp, IRandom& rand, UserInputRequest& user_i
     gs.p1_score = 0;
     gs.p2_score = 0;
 
+    Random rand {};
     while (gs.p1_score < gs.pts_to_win && gs.p2_score < gs.pts_to_win) {
         gs.city = make_city(arena.w, arena.h, rand);
         gs.wind = make_wind(rand);
@@ -92,7 +91,7 @@ void play_match(GameStatePublisher& gsp, IRandom& rand, UserInputRequest& user_i
     gs.state = State::GameOver;
     gsp.Update(std::make_shared<GameState>(gs));
     {
-        char c = user_input_request.RequestAndWait<char>();
+        [[maybe_unused]] char c = user_input_request.RequestAndWait<char>();
     }
 }
 

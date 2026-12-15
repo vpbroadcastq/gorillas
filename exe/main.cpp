@@ -4,10 +4,9 @@
 // Build: g++ -std=c++20 -O2 -Wall -Wextra -pedantic gorillas.cpp -o gorillas
 // Run:   ./gorillas
 
-#include <gorilla/terminal.h>
 #include <gorilla/game.h>
-#include <gorilla/utils.h>
-#include <gorilla/terminal.h>
+#include "utils.h"
+#include "terminal.h"
 
 #include <algorithm>
 #include <chrono>
@@ -523,8 +522,7 @@ int main(int argc, char* argv[]) {
     std::thread t(io_thread, &user_input_request, &gsp);
     t.detach();
 
-    Random rand;
-    play_match(gsp, rand, user_input_request);
+    play_match(gsp, user_input_request);
 
     return 0;
 }

@@ -9,7 +9,8 @@
 #include <future>
 #include <variant>
 #include <queue>
-#include "utils.h"
+#include <cmath>
+
 
 // TODO:  This is the header that frontend's are going to #include; i should call it gorilla.h
 
@@ -253,7 +254,7 @@ class GameStatePublisher {
 //
 // Ideally, should be solely responsible for advancing the GameState.  The frontend should simply
 // read GameState and respond to UserInputRequests.
-void play_match(GameStatePublisher& gsp, IRandom& rand, UserInputRequest& user_input_request);
+void play_match(GameStatePublisher& gsp, UserInputRequest& user_input_request);
 
 
 
