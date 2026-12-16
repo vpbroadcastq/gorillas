@@ -6,10 +6,11 @@ SET(CMAKE_CXX_EXTENSIONS OFF)
 SET(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 
-# The game
+# The different game clients
 add_subdirectory(exe)
+add_subdirectory(sixelclient)
 
-# The library containing most of the game code
+# The library the game itself
 add_subdirectory(gorilla)
 
 
