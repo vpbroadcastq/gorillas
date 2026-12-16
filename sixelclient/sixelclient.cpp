@@ -15,21 +15,62 @@ int Write(char* data, int size, void* user) {
     //return 0;
 }
 
-int main(int argc, char* argv[]) {
-    sixel_output_t* output {nullptr};
+class sixel_resource {
+    std::vector<uint8_t> palette_ {};
+    sixel_output_t* out_ {};
+    sixel_dither_t* dither_ {};
+    int w_ {};
+    int h_ {};
+    bool ready_ {false};
 
+public:
+    // SIXEL_BUILTIN_XTERM256
+    // TODO:  palette_idx are wrt the xterm256 palette
+    sixel_resource(int dither, std::span<const uint8_t> palette_idx, int w, int h) : w_(w), h_(h) {
+        // Note the write callback
+        // Arg 3 is "user data" (the voi* that is passed to the callback)
+        // Arg 4 is an allocator
+        SIXELSTATUS s = sixel_output_new(&out_, Write, nullptr, nullptr);
+        // TODO:  Handle error
+
+        // Dither and palette.  Get crap off of the xterm dither
+        // TODO:  This shoud probably move out
+        sixel_dither_t* xterm_dither = sixel_dither_get(dither);
+        unsigned char* xtermPalette = sixel_dither_get_palette(xterm_dither);
+        // Copy into palette_
+        size_t num_colors = palette_idx.size();
+        palette_.resize(num_colors*3);
+        for (int i = 0; i < num_colors; ++i) {
+            std::copy_n(xtermPalette+palette_idx[i]*3, 3, palette_.data()+i*3);
+        }
+
+        sixel_dither_new(&dither_, palette_idx.size(), nullptr);
+        sixel_dither_set_palette(dither_, palette_.data());
+        sixel_dither_set_pixelformat(dither_, SIXEL_PIXELFORMAT_PAL8);
+        sixel_dither_unref(xterm_dither);
+
+        ready_ = true;
+    }
+
+    bool encode(std::span<gfx::Color> pixels) {
+        if (!ready_) {
+            return false;
+        }
+
+        // The 0 is "depth"
+        SIXELSTATUS encode_status = sixel_encode(pixels.data(), w_, h_, 0, dither_, out_);
+        return encode_status == SIXEL_OK;
+    }
+};
+
+
+int main(int argc, char* argv[]) {
     winsize ws{};
     int result = ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws);
     std::println("Columns:      {}", ws.ws_col);
     std::println("Rows:         {}", ws.ws_row);
     std::println("Pixel width:  {}", ws.ws_xpixel);
     std::println("Pixel height: {}", ws.ws_ypixel);
-
-    // Note the write callback
-    // Arg 3 is "user data" (the voi* that is passed to the callback)
-    // Arg 4 is an allocator
-    SIXELSTATUS s = sixel_output_new(&output, Write, nullptr, nullptr);
-
 
     constexpr std::array<uint8_t, static_cast<std::size_t>(gfx::PaletteIndex::Count)> indices {
         0,    // Black
@@ -50,21 +91,7 @@ int main(int argc, char* argv[]) {
         227   // ExplosionYellow
     };
 
-    sixel_dither_t* xterm = sixel_dither_get(SIXEL_BUILTIN_XTERM256);
-    unsigned char* xtermPalette = sixel_dither_get_palette(xterm);
-
-    std::array<uint8_t, indices.size() * 3> palette {};
-
-    for (int i = 0; i < indices.size(); ++i) {
-        std::copy_n(xtermPalette+indices[i]*3, 3, palette.data()+i*3);
-    }
-
-    sixel_dither_t* dither = nullptr;
-
-    sixel_dither_new(&dither, indices.size(), nullptr);
-    sixel_dither_set_palette(dither, palette.data());
-    sixel_dither_set_pixelformat(dither, SIXEL_PIXELFORMAT_PAL8);
-    sixel_dither_unref(xterm);
+    sixel_resource sxl(SIXEL_BUILTIN_XTERM256, indices, ws.ws_xpixel, ws.ws_ypixel);
 
     int w_image = 2538;
     int h_image = 1276;
@@ -103,7 +130,7 @@ int main(int argc, char* argv[]) {
     });
     c.Blit(bna, b_sz, b_sz, 450, 400, gfx::Transparent);
 
-    SIXELSTATUS encode_status = sixel_encode(c.GetAll().data(), w_image, h_image, 0, dither, output);
+    sxl.encode(c.GetAll());
 
     return 0;
 }
