@@ -1,11 +1,12 @@
 #include <sixel.h>
 #include <print>
 #include <cstdio>
+#include <algorithm>
 #include <array>
 #include <vector>
 #include <cstdint>
 #include <random>
-#include "blah.h"
+#include "gfx.h"
 
 int Write(char* data, int size, void* user) {
     return std::fwrite(data, 1, size, stdout);

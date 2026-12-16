@@ -5,7 +5,8 @@ pkg_check_modules(SIXEL REQUIRED IMPORTED_TARGET libsixel)
 
 
 add_executable(sixelclient
-    sixelclient.cpp)
+    sixelclient.cpp
+    gfx.cpp)
 
 target_link_libraries(sixelclient PRIVATE PkgConfig::SIXEL)
 target_link_libraries(sixelclient PRIVATE gorilla)

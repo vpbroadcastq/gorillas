@@ -1,4 +1,4 @@
-#pragma once
+#include "gfx.h"
 
 #include <algorithm>
 #include <cassert>
@@ -13,46 +13,16 @@
 
 namespace gfx {
 
-using Color = std::uint8_t;
-constexpr Color Transparent = 255; // Reserved by our sprite blitter.
+const Color Transparent = 255;
 
-enum class PaletteIndex : Color {
-    Black,
-    White,
-    Sky,
-    BuildingGray,
-    BuildingBrown,
-    BuildingBlue,
-    BuildingEdge,
-    WindowLit,
-    WindowDark,
-    GorillaFur,
-    BananaYellow,
-    BananaShade,
-    BananaHighlight,
-    ExplosionRed,
-    ExplosionOrange,
-    ExplosionYellow,
-    Count
-};
-
-// Non-owning view of a PAL8 bitmap.
-// Coordinates: (0,0) is top-left; +x right, +y down.
-class Canvas {
-    public:
-    std::span<Color> pixels;
-    int width {};
-    int height {};
-
-    Canvas(std::span<Color> p, int w, int h) : pixels(p), width(w), height(h) {
-        if (!(w >= 0 && h >= 0)) {
-            std::abort();
-        }
-        if (!(p.size() >= static_cast<std::size_t>(w) * h)) {
-            std::abort();
-        }
+Canvas::Canvas(std::span<Color> p, int w, int h) : pixels(p), width(w), height(h) {
+    if (!(w >= 0 && h >= 0)) {
+        std::abort();
     }
-};
+    if (!(p.size() >= static_cast<std::size_t>(w) * h)) {
+        std::abort();
+    }
+}
 
 void SetPixel(Canvas c, int x, int y, Color color)
 {
@@ -200,11 +170,6 @@ void Blit(Canvas dst, std::span<const Color> src, int w, int h, int dx, int dy, 
     }
 }
 
-struct GorillaColorOptions {
-    PaletteIndex fur;
-    PaletteIndex ink;
-};
-
 // Returns size*size bytes. Draw the original-style arms-down pose
 // on a reference grid, then scale it with nearest-neighbor sampling.
 std::vector<Color> DrawGorilla(int size, const GorillaColorOptions& colors) {
@@ -251,13 +216,6 @@ std::vector<Color> DrawGorilla(int size, const GorillaColorOptions& colors) {
     return result;
 }
 
-struct BuildingColorOptions {
-    PaletteIndex wall;
-    PaletteIndex edge;
-    PaletteIndex lit;
-    PaletteIndex dark;
-};
-
 // Returns w*h opaque palette indices.
 std::vector<Color> DrawBuilding(int w, int h, const BuildingColorOptions& colors) {
     if (w <= 0 || h <= 0) {
@@ -296,12 +254,6 @@ std::vector<Color> DrawBuilding(int w, int h, const BuildingColorOptions& colors
     }
     return result;
 }
-
-struct BananaColorOptions {
-    PaletteIndex peel;
-    PaletteIndex shade;
-    PaletteIndex highlight;
-};
 
 std::vector<Color> DrawBanana(int size, int quarterTurns, const BananaColorOptions& colors) {
     if (size <= 0) {
