@@ -13,34 +13,14 @@
 
 namespace gfx {
 
-const Color Transparent = 255;
-
-Canvas::Canvas(std::span<Color> p, int w, int h) : pixels(p), width(w), height(h) {
-    if (!(w >= 0 && h >= 0)) {
-        std::abort();
-    }
-    if (!(p.size() >= static_cast<std::size_t>(w) * h)) {
-        std::abort();
-    }
-}
-
-void SetPixel(Canvas c, int x, int y, Color color)
-{
-    if (x >= 0 && x < c.width && y >= 0 && y < c.height) {
-        c.pixels[static_cast<std::size_t>(y) * c.width + x] = color;
-    } else {
-        std::abort();
-    }
-}
-
 // Bresenham's line algorithm; both endpoints are included.
-void DrawLine(Canvas c, int x0, int y0, int x1, int y1, Color color)
+void DrawLine(Canvas& c, int x0, int y0, int x1, int y1, Color color)
 {
     const int dx = std::abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
     const int dy = -std::abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
     int err = dx + dy;
     while (true) {
-        SetPixel(c, x0, y0, color);
+        c.SetPixel(x0, y0, color);
         if (x0 == x1 && y0 == y1) {
             break;
         }
@@ -51,24 +31,24 @@ void DrawLine(Canvas c, int x0, int y0, int x1, int y1, Color color)
 }
 
 
-void FillRect(Canvas c, int x, int y, int w, int h, Color color) {
+void FillRect(Canvas& c, int x, int y, int w, int h, Color color) {
     if (w <= 0 || h <= 0) {
         return;
     }
-    const int left = std::clamp(x, 0, c.width);
-    const int right = std::clamp(x + w, 0, c.width);
-    const int top = std::clamp(y, 0, c.height);
-    const int bottom = std::clamp(y + h, 0, c.height);
+    const int left = std::clamp(x, 0, c.GetWidth());
+    const int right = std::clamp(x + w, 0, c.GetWidth());
+    const int top = std::clamp(y, 0, c.GetHeight());
+    const int bottom = std::clamp(y + h, 0, c.GetHeight());
     if (left >= right || top >= bottom) {
         return;
     }
     for (int row = top; row < bottom; ++row) {
-        auto offset = static_cast<std::size_t>(row) * c.width + left;
-        std::fill_n(c.pixels.data() + offset, right - left, color);
+        auto offset = static_cast<std::size_t>(row) * c.GetWidth() + left;
+        std::fill_n(c.GetAll().data() + offset, right - left, color);
     }
 }
 
-void DrawRect(Canvas c, int x, int y, int w, int h, Color color) {
+void DrawRect(Canvas& c, int x, int y, int w, int h, Color color) {
     if (w <= 0 || h <= 0) {
         return;
     }
@@ -79,7 +59,7 @@ void DrawRect(Canvas c, int x, int y, int w, int h, Color color) {
 }
 
 // Midpoint circle algorithm (one-pixel outline).
-void DrawCircle(Canvas c, int cx, int cy, int radius, Color color) {
+void DrawCircle(Canvas& c, int cx, int cy, int radius, Color color) {
     if (radius < 0) {
         return;
     }
@@ -87,10 +67,10 @@ void DrawCircle(Canvas c, int cx, int cy, int radius, Color color) {
     int y = 0;
     int err = 1 - radius;
     while (x >= y) {
-        SetPixel(c, cx+x, cy+y, color); SetPixel(c, cx-x, cy+y, color);
-        SetPixel(c, cx+x, cy-y, color); SetPixel(c, cx-x, cy-y, color);
-        SetPixel(c, cx+y, cy+x, color); SetPixel(c, cx-y, cy+x, color);
-        SetPixel(c, cx+y, cy-x, color); SetPixel(c, cx-y, cy-x, color);
+        c.SetPixel(cx+x, cy+y, color); c.SetPixel(cx-x, cy+y, color);
+        c.SetPixel(cx+x, cy-y, color); c.SetPixel(cx-x, cy-y, color);
+        c.SetPixel(cx+y, cy+x, color); c.SetPixel(cx-y, cy+x, color);
+        c.SetPixel(cx+y, cy-x, color); c.SetPixel(cx-y, cy-x, color);
         ++y;
         if (err < 0) {
             err += 2*y + 1;
@@ -101,7 +81,7 @@ void DrawCircle(Canvas c, int cx, int cy, int radius, Color color) {
 }
 
 // Filled disk: integer scanlines satisfying x*x + y*y <= r*r.
-void FillCircle(Canvas c, int cx, int cy, int radius, Color color) {
+void FillCircle(Canvas& c, int cx, int cy, int radius, Color color) {
     if (radius < 0) {
         return;
     }
@@ -120,7 +100,7 @@ void FillCircle(Canvas c, int cx, int cy, int radius, Color color) {
 
 // Angles in degrees, counterclockwise from +x (QBasic convention).
 // A decreasing endpoint wraps across zero, e.g. 315 to 45.
-void DrawArc(Canvas c, int cx, int cy, int radius, double start, double end, Color color) {
+void DrawArc(Canvas& c, int cx, int cy, int radius, double start, double end, Color color) {
     if (radius < 0) {
         return;
     }
@@ -143,33 +123,6 @@ void DrawArc(Canvas c, int cx, int cy, int radius, double start, double end, Col
     }
 }
 
-// Copy a rectangular source; optional color-key transparency.
-// Source and destination must not overlap.
-void Blit(Canvas dst, std::span<const Color> src, int w, int h, int dx, int dy, std::optional<Color> key) {
-    if (w <= 0 || h <= 0) {
-        return;
-    }
-    assert(src.size() >= static_cast<std::size_t>(w)*h);
-    const int left = std::max(0, -dx), right = std::min(w, dst.width-dx);
-    const int top = std::max(0, -dy), bottom = std::min(h, dst.height-dy);
-    if (left >= right || top >= bottom) {
-        return;
-    }
-    for (int y = top; y < bottom; ++y) {
-        const auto* from = src.data() + static_cast<std::size_t>(y)*w;
-        auto* to = dst.pixels.data() + static_cast<std::size_t>(dy+y)*dst.width;
-        if (!key) {
-            std::copy(from+left, from+right, to+(dx+left));
-        } else {
-            for (int x = left; x < right; ++x) {
-                if (from[x] != *key) {
-                    to[dx+x] = from[x];
-                }
-            }
-        }
-    }
-}
-
 // Returns size*size bytes. Draw the original-style arms-down pose
 // on a reference grid, then scale it with nearest-neighbor sampling.
 std::vector<Color> DrawGorilla(int size, const GorillaColorOptions& colors) {
@@ -179,8 +132,9 @@ std::vector<Color> DrawGorilla(int size, const GorillaColorOptions& colors) {
     constexpr int N = 32;
     const Color fur = static_cast<Color>(colors.fur);
     const Color ink = static_cast<Color>(colors.ink);
-    std::vector<Color> base(N*N, Transparent);
-    Canvas c(base, N, N);
+
+    Canvas c(N,N);
+    std::ranges::fill(c.GetAll(), Transparent);
     constexpr int x = 16, y = 2;
 
     // Head, ears, neck and torso.
@@ -200,8 +154,8 @@ std::vector<Color> DrawGorilla(int size, const GorillaColorOptions& colors) {
 
     // Facial details and curved chest markings.
     DrawLine(c, x-3, y+2, x+2, y+2, ink);
-    SetPixel(c, x-2, y+4, ink);
-    SetPixel(c, x+1, y+4, ink);
+    c.SetPixel(x-2, y+4, ink);
+    c.SetPixel(x+1, y+4, ink);
     DrawArc(c, x-5, y+10, 5, 270, 360, ink);
     DrawArc(c, x+5, y+10, 5, 180, 270, ink);
 
@@ -210,7 +164,7 @@ std::vector<Color> DrawGorilla(int size, const GorillaColorOptions& colors) {
         for (int col = 0; col < size; ++col) {
             int sy = static_cast<int>(std::int64_t(row)*N/size);
             int sx = static_cast<int>(std::int64_t(col)*N/size);
-            result[static_cast<std::size_t>(row)*size+col] = base[sy*N+sx];
+            result[static_cast<std::size_t>(row)*size+col] = *(c.GetPixel(sx,sy));
         }
     }
     return result;
@@ -225,8 +179,8 @@ std::vector<Color> DrawBuilding(int w, int h, const BuildingColorOptions& colors
     const Color edge = static_cast<Color>(colors.edge);
     const Color lit = static_cast<Color>(colors.lit);
     const Color dark = static_cast<Color>(colors.dark);
-    std::vector<Color> result(static_cast<std::size_t>(w)*h, wall);
-    Canvas c(result, w, h);
+    Canvas c(w,h);
+    std::ranges::fill(c.GetAll(), wall);
     DrawRect(c, 0, 0, w, h, edge);
 
     constexpr int ww = 4;
@@ -236,7 +190,7 @@ std::vector<Color> DrawBuilding(int w, int h, const BuildingColorOptions& colors
     const int columns = (w - 4 + gx)/(ww+gx);
     const int rows = (h - 6 + gy)/(wh+gy);
     if (columns <= 0 || rows <= 0) {
-        return result;
+        return std::vector<gfx::Color>(std::from_range_t{},c.GetAll());
     }
     const int left = (w - (columns*ww + (columns-1)*gx))/2;
     constexpr int top = 4;
@@ -252,7 +206,7 @@ std::vector<Color> DrawBuilding(int w, int h, const BuildingColorOptions& colors
             FillRect(c, left+col*(ww+gx), top+row*(wh+gy), ww, wh, color);
         }
     }
-    return result;
+    return std::vector<gfx::Color>(std::from_range_t{},c.GetAll());
 }
 
 std::vector<Color> DrawBanana(int size, int quarterTurns, const BananaColorOptions& colors) {
@@ -266,8 +220,8 @@ std::vector<Color> DrawBanana(int size, int quarterTurns, const BananaColorOptio
     const Color shade = static_cast<Color>(colors.shade);
     const Color highlight = static_cast<Color>(colors.highlight);
 
-    std::vector<Color> base(N*N, Transparent);
-    Canvas c(base, N, N);
+    Canvas c(N, N);
+    std::ranges::fill(c.GetAll(), Transparent);
 
     // Construct the crescent using concentric arcs.
     DrawArc(c, 5, 3, 5, 185, 355, shade);
@@ -301,7 +255,7 @@ std::vector<Color> DrawBanana(int size, int quarterTurns, const BananaColorOptio
                 sy = N-1-oldX;
             }
 
-            result[static_cast<std::size_t>(y)*size+x] = base[sy*N+sx];
+            result[static_cast<std::size_t>(y)*size+x] = *(c.GetPixel(sx,sy));
         }
     }
 

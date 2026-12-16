@@ -6,6 +6,8 @@
 #include <vector>
 #include <cstdint>
 #include <random>
+#include <sys/ioctl.h>
+#include <unistd.h>
 #include "gfx.h"
 
 int Write(char* data, int size, void* user) {
@@ -15,6 +17,13 @@ int Write(char* data, int size, void* user) {
 
 int main(int argc, char* argv[]) {
     sixel_output_t* output {nullptr};
+
+    winsize ws{};
+    int result = ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws);
+    std::println("Columns:      {}", ws.ws_col);
+    std::println("Rows:         {}", ws.ws_row);
+    std::println("Pixel width:  {}", ws.ws_xpixel);
+    std::println("Pixel height: {}", ws.ws_ypixel);
 
     // Note the write callback
     // Arg 3 is "user data" (the voi* that is passed to the callback)
@@ -57,46 +66,44 @@ int main(int argc, char* argv[]) {
     sixel_dither_set_pixelformat(dither, SIXEL_PIXELFORMAT_PAL8);
     sixel_dither_unref(xterm);
 
-    int w_image = 2000;
-    int h_image = 2000;
-    std::vector<uint8_t> pixels {};
-    pixels.resize(w_image*h_image);
+    int w_image = 2538;
+    int h_image = 1276;
+    gfx::Canvas c(w_image,h_image);
     {
         std::random_device rd {};
         std::mt19937 re(rd());
         std::uniform_int_distribution<unsigned int> rdist(0, indices.size()-1);
-        for (size_t i=0; i<pixels.size(); ++i) {
-            pixels[i] = static_cast<uint8_t>(rdist(re));
+        for (size_t i=0; i<c.NumPixels(); ++i) {
+            c.SetPixel(i, static_cast<uint8_t>(rdist(re)));
         }
     }
     
-    gfx::Canvas c(pixels,w_image,h_image);
     int g_wh = 150;
     std::vector<gfx::Color> g = gfx::DrawGorilla(g_wh, {
         .fur = gfx::PaletteIndex::GorillaFur,
         .ink = gfx::PaletteIndex::Black
     });
-    gfx::Blit(c, g, g_wh, g_wh, 50, 50, gfx::Transparent);
+    c.Blit(g, g_wh, g_wh, 50, 200, gfx::Transparent);
 
-    int b_w = 100;
-    int b_h = 200;
+    int b_w = 200;
+    int b_h = 400;
     std::vector<gfx::Color> b = gfx::DrawBuilding(b_w, b_h, {
         .wall = gfx::PaletteIndex::BuildingGray,
         .edge = gfx::PaletteIndex::BuildingEdge,
         .lit = gfx::PaletteIndex::WindowLit,
         .dark = gfx::PaletteIndex::WindowDark
     });
-    gfx::Blit(c, b, b_w, b_h, 250, 100, gfx::Transparent);
+    c.Blit(b, b_w, b_h, 250, 100, gfx::Transparent);
 
-    int b_sz = 150;
+    int b_sz = 50;
     std::vector<gfx::Color> bna = gfx::DrawBanana(b_sz, 1, {
         .peel = gfx::PaletteIndex::BananaYellow,
         .shade = gfx::PaletteIndex::BananaShade,
         .highlight = gfx::PaletteIndex::BananaHighlight
     });
-    gfx::Blit(c, bna, b_sz, b_sz, 250, 250, gfx::Transparent);
+    c.Blit(bna, b_sz, b_sz, 450, 400, gfx::Transparent);
 
-    SIXELSTATUS encode_status = sixel_encode(pixels.data(), w_image, h_image, 0, dither, output);
+    SIXELSTATUS encode_status = sixel_encode(c.GetAll().data(), w_image, h_image, 0, dither, output);
 
     return 0;
 }
