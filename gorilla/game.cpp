@@ -129,6 +129,7 @@ GameState GameStatePublisher::Get() {
     std::unique_lock lk(mtx_);
     cv_updated_.wait(lk, HasValue);
     GameState state = std::move(*state_);
+    state_.reset();
     lk.unlock();
     cv_observed_.notify_all();
     return std::move(state);
