@@ -16,6 +16,26 @@ namespace gfx {
 using Color = std::uint8_t;
 constexpr Color Transparent = 255; // Reserved by our sprite blitter.
 
+enum class PaletteIndex : Color {
+    Black,
+    White,
+    Sky,
+    BuildingGray,
+    BuildingBrown,
+    BuildingBlue,
+    BuildingEdge,
+    WindowLit,
+    WindowDark,
+    GorillaFur,
+    BananaYellow,
+    BananaShade,
+    BananaHighlight,
+    ExplosionRed,
+    ExplosionOrange,
+    ExplosionYellow,
+    Count
+};
+
 // Non-owning view of a PAL8 bitmap.
 // Coordinates: (0,0) is top-left; +x right, +y down.
 class Canvas {
@@ -180,14 +200,20 @@ void Blit(Canvas dst, std::span<const Color> src, int w, int h, int dx, int dy, 
     }
 }
 
+struct GorillaColorOptions {
+    PaletteIndex fur;
+    PaletteIndex ink;
+};
+
 // Returns size*size bytes. Draw the original-style arms-down pose
 // on a reference grid, then scale it with nearest-neighbor sampling.
-std::vector<Color> DrawGorilla(int size) {
+std::vector<Color> DrawGorilla(int size, const GorillaColorOptions& colors) {
     if (size <= 0) {
         return {};
     }
     constexpr int N = 32;
-    constexpr Color fur = 130, ink = 0;
+    const Color fur = static_cast<Color>(colors.fur);
+    const Color ink = static_cast<Color>(colors.ink);
     std::vector<Color> base(N*N, Transparent);
     Canvas c(base, N, N);
     constexpr int x = 16, y = 2;
@@ -225,15 +251,22 @@ std::vector<Color> DrawGorilla(int size) {
     return result;
 }
 
-// Returns w*h opaque bytes; all colors are XTerm256 palette indices.
-std::vector<Color> DrawBuilding(int w, int h) {
+struct BuildingColorOptions {
+    PaletteIndex wall;
+    PaletteIndex edge;
+    PaletteIndex lit;
+    PaletteIndex dark;
+};
+
+// Returns w*h opaque palette indices.
+std::vector<Color> DrawBuilding(int w, int h, const BuildingColorOptions& colors) {
     if (w <= 0 || h <= 0) {
         return {};
     }
-    constexpr Color wall = 240;
-    constexpr Color edge = 238;
-    constexpr Color lit = 221;
-    constexpr Color dark = 235;
+    const Color wall = static_cast<Color>(colors.wall);
+    const Color edge = static_cast<Color>(colors.edge);
+    const Color lit = static_cast<Color>(colors.lit);
+    const Color dark = static_cast<Color>(colors.dark);
     std::vector<Color> result(static_cast<std::size_t>(w)*h, wall);
     Canvas c(result, w, h);
     DrawRect(c, 0, 0, w, h, edge);
@@ -264,16 +297,22 @@ std::vector<Color> DrawBuilding(int w, int h) {
     return result;
 }
 
-std::vector<Color> DrawBanana(int size, int quarterTurns) {
+struct BananaColorOptions {
+    PaletteIndex peel;
+    PaletteIndex shade;
+    PaletteIndex highlight;
+};
+
+std::vector<Color> DrawBanana(int size, int quarterTurns, const BananaColorOptions& colors) {
     if (size <= 0) {
         return {};
     }
 
     constexpr int N = 12;
 
-    constexpr Color peel = 226;       // Yellow
-    constexpr Color shade = 178;      // Dark gold
-    constexpr Color highlight = 229;  // Pale yellow
+    const Color peel = static_cast<Color>(colors.peel);
+    const Color shade = static_cast<Color>(colors.shade);
+    const Color highlight = static_cast<Color>(colors.highlight);
 
     std::vector<Color> base(N*N, Transparent);
     Canvas c(base, N, N);
