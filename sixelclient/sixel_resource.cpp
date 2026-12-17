@@ -3,12 +3,16 @@
 #include <sixel.h>
 #include <cstdio>
 #include <vector>
+#include <iostream>
 #include <span>
 
 
 int Write(char* data, int size, void* user) {
-    return std::fwrite(data, 1, size, stdout);
-    //return 0;
+    std::string_view sv(data,size);
+    std::cout << sv;
+    std::cout.flush();
+    //return std::fwrite(data, 1, size, stdout);
+    return 0;
 }
 
 

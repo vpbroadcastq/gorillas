@@ -8,8 +8,10 @@
 #include <cstdint>
 #include <random>
 #include <sys/ioctl.h>
+#include <iostream>
 #include <unistd.h>
 #include "gfx.h"
+#include "text_target.h"
 #include "sixel_resource.h"
 
 constexpr std::array<uint8_t, static_cast<std::size_t>(gfx::PaletteIndex::Count)> indices {
@@ -31,47 +33,86 @@ constexpr std::array<uint8_t, static_cast<std::size_t>(gfx::PaletteIndex::Count)
     227  // ExplosionYellow
 };
 
-
-void render_intro_screen(gfx::Canvas& c) {
-    //...
+// Gets the starting offset needed to center a line of text nc characters long on a line of width w
+int offset_to_hcenter(int w, int nc) {
+    int col = std::max(0, (w - nc) / 2);
+    return col;
 }
+
+// Gets the starting offset needed to center a set of nl lines on a screen og height h
+int offset_to_vcenter(int h, int nl) {
+    int row = std::max(0, (h - nl) / 2);
+    return row;
+}
+
+// TODO:  Bounds checking
+// TODO:  Could return the coordinates where the text was written to
+void write_centered_text(text_target& t, int line, std::string_view text) {
+    int width = t.GetWidth();
+    int horiz_offset = offset_to_hcenter(width, std::ssize(text));
+    t.Add({line,horiz_offset}, text);
+}
+
+
+void render_intro_screen(text_target& t) {
+    constexpr int num_lines = 5;
+    int vert_offset = offset_to_vcenter(t.GetHeight(), num_lines);
+    t.Clear();
+    
+    write_centered_text(t, vert_offset, "QBasic GORILLAS (C++ adaptation)");
+    ++vert_offset;
+    
+    write_centered_text(t, vert_offset, "Hit your opponent with the banana by choosing angle and velocity.");
+    ++vert_offset;
+
+    write_centered_text(t, vert_offset, "Wind and gravity affect the shot; buildings block the path.");
+    ++vert_offset;
+
+    write_centered_text(t, vert_offset, "Each turn: Enter angle (degrees) and velocity (m/s).");
+    ++vert_offset;
+
+    write_centered_text(t, vert_offset, "Press any key to continue.");
+}
+
+
 
 
 void io_thread(grla::UserInputRequest* user_input_request, grla::GameStatePublisher* gsp) {
     // Set up the render target
     winsize ws{};
     int result = ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws);
-    //std::println("Columns:      {}", ws.ws_col);
-    //std::println("Rows:         {}", ws.ws_row);
-    //std::println("Pixel width:  {}", ws.ws_xpixel);
-    //std::println("Pixel height: {}", ws.ws_ypixel);
+    std::println("Columns:      {}", ws.ws_col);
+    std::println("Rows:         {}", ws.ws_row);
+    std::println("Pixel width:  {}", ws.ws_xpixel);
+    std::println("Pixel height: {}", ws.ws_ypixel);
     sixel_resource sxl(SIXEL_BUILTIN_XTERM256, indices, ws.ws_xpixel, ws.ws_ypixel);
 
     gfx::Canvas c(ws.ws_xpixel, ws.ws_ypixel);
+    text_target t(ws.ws_col,ws.ws_row);
 
     while (true) {
         // Get() blocks until there is new GameState to get.
         grla::GameState gs = gsp->Get();
 
         if (gs.state == grla::State::Welcome) {
-            //Out out{std::ostreambuf_iterator<char>(std::cout)};
-            //term::hide_cursor(out);
             grla::DataRq rq = user_input_request->WaitForRequest();
             if (!std::holds_alternative<grla::ArenaParamsRq>(rq)) {
                 std::abort();
             }
-            
             std::get<grla::ArenaParamsRq>(rq).p->set_value(grla::ArenaParams{.w=ws.ws_xpixel, .h=ws.ws_ypixel});
-
-            render_intro_screen(c);
+            
+            {
+                std::random_device rd {};
+                std::mt19937 re(rd());
+                std::uniform_int_distribution<unsigned int> rdist(0, indices.size()-1);
+                for (size_t i=0; i<c.NumPixels(); ++i) {
+                    c.SetPixel(i, static_cast<uint8_t>(rdist(re)));
+                }
+            }
+            render_intro_screen(t);
             sxl.encode(c.GetAll());
-            /*rt.set_bounding_markers();
-            std::ranges::copy(rt.get_all(), std::ostream_iterator<char>(std::cout));
+            std::print("{}",t.Get());
             std::cout.flush();
-            term::wait_any_key();
-
-            term::show_cursor(out);
-            std::cout.flush();            */
         } else if (gs.state == grla::State::PromptNamesGravPts) {
             /*Out out{std::ostreambuf_iterator<char>(std::cout)};
             grla::DataRq rq = user_input_request->WaitForRequest();
