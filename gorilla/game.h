@@ -36,7 +36,7 @@ struct City {
     std::vector<int> building_top; // size w; y of top of solid column, or
                                    // h if empty
 
-    bool is_solid(int x, int y) const {
+    bool is_solid(int x, int y) const { // TODO:  Is the y-axis inverted here?
         if (x < 0 || x >= w || y < 0 || y >= h) {
             // x || y is out of bounds
             return false;
